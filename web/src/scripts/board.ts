@@ -51,13 +51,29 @@ export function playOut(fen: string, san: string[]): Step[] {
   });
 }
 
-/** An explained line whose moves can be clicked; `show` gets how many to play. */
-export function ideaView(title: string, idea: Idea, color: 'red' | 'green', show: (count: number) => void, current = 0) {
+let playing: number | undefined;
+export const stopPlaying = () => clearTimeout(playing);
+
+/** Plays a line on the board by itself, slowly enough to follow. */
+export function play(ground: ReturnType<typeof createBoard>, idea: Idea, show: (count: number) => void) {
+  stopPlaying();
+  const count = Math.min(idea.san.length, 5);
+  const next = (n: number) => {
+    show(n);
+    if (n < count) playing = window.setTimeout(next, 1000, n + 1);
+  };
+  ground.set({ fen: idea.fen, lastMove: undefined, check: false, movable: { color: undefined }, drawable: { autoShapes: [] } });
+  playing = window.setTimeout(next, 600, 1);
+}
+
+/** An explained line. `watch` plays it; `show` gets how many moves to put on the board. */
+export function ideaView(title: string, idea: Idea, color: 'red' | 'green', watch: () => void, show: (count: number) => void, current = 0) {
   return h('section', { className: 'idea' },
     h('h3', {}, h('i', { className: color }), title),
     h('p', {}, idea.text),
+    h('button', { className: 'show', onclick: watch }, '▶ Show me'),
     h('div', { className: 'pv' }, ...idea.san.map((san, i) => {
-      const b = h('button', { onclick: () => show(i + 1) }, san);
+      const b = h('button', { onclick: () => { stopPlaying(); show(i + 1); } }, san);
       if (i + 1 === current) b.setAttribute('aria-current', 'true');
       return b;
     })));

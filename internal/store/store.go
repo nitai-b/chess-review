@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,6 +63,10 @@ CREATE TABLE IF NOT EXISTS practice (
 	attempts INTEGER NOT NULL,
 	due_at INTEGER NOT NULL,
 	PRIMARY KEY (game_id, ply)
+);
+CREATE TABLE IF NOT EXISTS practice_days (
+	day TEXT PRIMARY KEY, -- local date
+	answers INTEGER NOT NULL
 );`
 
 var ErrNotFound = errors.New("not found")
@@ -102,19 +107,40 @@ func (s *Store) Username(ctx context.Context) (string, error) { return s.setting
 
 func (s *Store) SetUsername(ctx context.Context, u string) error { return s.set(ctx, "username", u) }
 
-// Auto reports whether games are reviewed without being asked for, which is
-// the default.
-func (s *Store) Auto(ctx context.Context) (bool, error) {
-	v, err := s.setting(ctx, "auto")
-	return v != "off", err
+// Auto says how games are reviewed without being asked for. The limits start
+// out low, so that a long backlog goes unnoticed.
+type Auto struct {
+	On      bool `json:"on"`
+	PerHour int  `json:"perHour"` // older games to start in an hour, 0 for no limit
+	Cores   int  `json:"cores"`   // engines to run in parallel
 }
 
-func (s *Store) SetAuto(ctx context.Context, on bool) error {
+func (s *Store) Auto(ctx context.Context) (Auto, error) {
+	a := Auto{On: true, PerHour: 10, Cores: 1}
+	v, err := s.setting(ctx, "auto")
+	if err != nil {
+		return a, err
+	}
+	a.On = v != "off"
+	for key, n := range map[string]*int{"auto_per_hour": &a.PerHour, "auto_cores": &a.Cores} {
+		v, err := s.setting(ctx, key)
+		if err != nil {
+			return a, err
+		}
+		if i, err := strconv.Atoi(v); err == nil {
+			*n = i
+		}
+	}
+	return a, nil
+}
+
+func (s *Store) SetAuto(ctx context.Context, a Auto) error {
 	v := "off"
-	if on {
+	if a.On {
 		v = "on"
 	}
-	return s.set(ctx, "auto", v)
+	return errors.Join(s.set(ctx, "auto", v),
+		s.set(ctx, "auto_per_hour", strconv.Itoa(a.PerHour)), s.set(ctx, "auto_cores", strconv.Itoa(a.Cores)))
 }
 
 // Queued is a review someone asked for that is not finished yet.
@@ -444,9 +470,40 @@ func (s *Store) Practice(ctx context.Context) (map[practice.Key]practice.Progres
 	return out, rows.Err()
 }
 
-func (s *Store) SavePractice(ctx context.Context, k practice.Key, p practice.Progress) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO practice VALUES (?,?,?,?,?)`, k.GameID, k.Ply, p.Streak, p.Attempts, p.Due.Unix())
-	return err
+// SavePractice stores the progress on a position and counts it towards the day.
+func (s *Store) SavePractice(ctx context.Context, k practice.Key, p practice.Progress, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO practice VALUES (?,?,?,?,?)`, k.GameID, k.Ply, p.Streak, p.Attempts, p.Due.Unix()); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO practice_days VALUES (?, 1)
+		ON CONFLICT (day) DO UPDATE SET answers = answers + 1`, now.Format(time.DateOnly)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// PracticeDays tells how much was practised today and for how many days running.
+func (s *Store) PracticeDays(ctx context.Context, now time.Time) (practice.Today, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT day, answers FROM practice_days`)
+	if err != nil {
+		return practice.Today{}, err
+	}
+	defer rows.Close()
+	days := map[string]int{}
+	for rows.Next() {
+		var d string
+		var n int
+		if err := rows.Scan(&d, &n); err != nil {
+			return practice.Today{}, err
+		}
+		days[d] = n
+	}
+	return practice.CountDays(days, now), rows.Err()
 }
 
 func (s *Store) SaveReview(ctx context.Context, id int64, r *review.Review) error {

@@ -1,8 +1,8 @@
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
-import { $, api, causes, formatDate, h, message, type Idea, type State } from './api';
-import { createBoard, destinations, ideaView, playOut, squares } from './board';
+import { $, api, causes, dots, formatDate, h, message, type Idea, type State, type Today } from './api';
+import { createBoard, destinations, ideaView, play, playOut, squares, stopPlaying } from './board';
 
 interface Puzzle {
   gameId: number; ply: number; fen: string; lastMove?: string; color: 'white' | 'black'; number: number;
@@ -22,6 +22,20 @@ const ground = createBoard($('#board'), (from, to) => attempt(from, to));
 let puzzle: Puzzle | undefined;
 let tried = false; // only the first attempt counts
 let request = 0;
+let today: Today | undefined;
+
+function showToday() {
+  if (!today) return;
+  const { done, goal, streak } = today;
+  $('#today').replaceChildren(dots(today), done >= goal ? 'Done for today!' : `${done} of ${goal}`, streak > 1 ? h('span', { className: 'muted' }, `${streak} days in a row`) : '');
+}
+
+function hop() {
+  const el = $('#knight');
+  el.classList.remove('happy');
+  void el.offsetWidth; // restarts the animation
+  el.classList.add('happy');
+}
 
 for (const [key, label] of Object.entries(causes)) filter.append(h('option', { value: key }, label));
 filter.value = new URLSearchParams(location.search).get('theme') ?? '';
@@ -44,15 +58,15 @@ const side = (p: Puzzle) => (p.color === 'white' ? 'White' : 'Black');
 const buttons = (...all: Node[]) => h('div', { className: 'buttons' }, ...all);
 const button = (label: string, onclick: () => void, primary = false) => h('button', { onclick, className: primary ? 'primary' : '' }, label);
 const headline = (text: string, tone = '') => h('div', { className: 'headline' }, h('span', { className: tone }, text));
-const played = (p: Puzzle) => `${p.number}${p.color === 'white' ? '.' : '…'} ${p.played}`;
 
 function ask() {
+  stopPlaying();
   const p = puzzle!;
   show(p.fen, { last: p.lastMove, open: true });
   coach.replaceChildren(
-    headline(`Find a better move for ${side(p)}`),
-    h('p', {}, `You played ${played(p)} here against ${p.opponent} on ${formatDate(p.endTime)}.`),
-    h('p', { className: 'muted' }, p.attempts === 0 ? 'New position' : p.streak ? `Solved ${p.streak} ${p.streak === 1 ? 'time' : 'times'} in a row` : 'You missed this one last time'),
+    headline(`You're ${side(p)}. What's a better move than ${p.played}?`),
+    h('p', {}, `You played it against ${p.opponent} on ${formatDate(p.endTime)}. Move a piece to answer.`),
+    p.attempts ? h('p', { className: 'muted' }, p.streak ? `You've solved this ${p.streak === 1 ? 'once' : `${p.streak} times in a row`}.` : 'This one got you last time.') : '',
     buttons(button('Show the answer', () => answer(''))));
 }
 
@@ -77,13 +91,18 @@ async function answer(uci: string, san = '', fen = '') {
     return;
   }
   if (p !== puzzle) return;
+  if (!tried && today) {
+    today.done++; // the server counted it too
+    today.streak ||= 1;
+    showToday();
+  }
   tried = true;
   if (v.correct || !uci) return settled(v, uci, san, fen);
 
   show(fen, { last: uci, shapes: v.threat ? [arrow(v.threat.uci, 'red')] : [] });
   const draw = (current: number) => coach.replaceChildren(
-    headline(`${san} is not the answer`, 'wrong'), h('p', {}, v.note ?? ''),
-    v.threat ? ideaView('What happens next', v.threat, 'red', (n) => { showLine(v.threat!, n); draw(n); }, current) : '',
+    headline(`Not quite. ${san} has a problem`, 'wrong'), h('p', {}, v.note ?? ''),
+    v.threat ? ideaView('What happens next', v.threat, 'red', () => play(ground, v.threat!, (n) => showLine(v.threat!, n)), (n) => { showLine(v.threat!, n); draw(n); }, current) : '',
     buttons(button('Try again', ask, true), button('Show the answer', () => answer(''))));
   draw(0);
 }
@@ -97,20 +116,22 @@ function settled(v: Verdict, uci: string, san: string, fen: string) {
   const p = puzzle!;
   if (uci) show(fen, { last: uci });
   else show(p.fen, { last: p.lastMove, shapes: v.better ? [arrow(v.better.uci, 'green')] : [] });
-  const title = !uci ? `The answer is ${v.better?.san[0] ?? 'not known'}` : v.best ? `${san} is the best move` : `${san} works`;
+  const title = !uci ? `The answer is ${v.better?.san[0] ?? 'not known'}` : v.best ? `Yes! ${san} is the best move` : `Yes, ${san} works`;
+  if (uci) hop();
   const draw = (which: string, current: number) => {
     const view = (key: string, label: string, idea: Idea, color: 'red' | 'green') =>
-      ideaView(label, idea, color, (n) => { showLine(idea, n); draw(key, n); }, which === key ? current : 0);
+      ideaView(label, idea, color, () => play(ground, idea, (n) => showLine(idea, n)), (n) => { showLine(idea, n); draw(key, n); }, which === key ? current : 0);
     coach.replaceChildren(
       headline(title, uci ? 'right' : ''),
-      v.better ? view('better', uci && !v.best ? "The engine's choice" : 'Why it works', v.better, 'green') : '',
-      v.played?.threat ? view('played', `Why ${played(p)} was wrong`, { ...v.played.threat, text: `${v.played.note} ${v.played.threat.text}` }, 'red') : '',
-      buttons(button('Next position', next, true), h('a', { href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See the game')));
+      v.better ? view('better', uci && !v.best ? "The engine's choice" : uci ? 'Why it works' : 'Why it is better', v.better, 'green') : '',
+      v.played?.threat ? view('played', `Why ${p.played} went wrong`, { ...v.played.threat, text: `${v.played.note} ${v.played.threat.text}` }, 'red') : '',
+      buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), h('a', { className: 'button', href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See the game')));
   };
   draw('', 0);
 }
 
 async function next() {
+  stopPlaying();
   const mine = ++request;
   error.textContent = '';
   const query = new URLSearchParams();
@@ -120,10 +141,13 @@ async function next() {
     query.set('skipPly', String(puzzle.ply));
   }
   try {
-    const res = await api<{ counts: Counts; puzzle?: Puzzle }>(`/practice?${query}`);
+    const res = await api<{ counts: Counts; today: Today; puzzle?: Puzzle }>(`/practice?${query}`);
     if (mine !== request) return;
     const { due, fresh, learned, total } = res.counts;
-    $('#counts').textContent = total ? `${due} to repeat, ${fresh} new, ${learned} of ${total} learned` : '';
+    today = res.today;
+    showToday();
+    $('#footer').hidden = !total && !filter.value;
+    $('#counts').textContent = total ? `${due ? `${due} to repeat, ` : ''}${fresh} new, ${learned} of ${total} learned` : '';
     $('#layout').hidden = !res.puzzle;
     $('#done').hidden = !!res.puzzle;
     puzzle = res.puzzle;
@@ -132,10 +156,10 @@ async function next() {
       ground.redrawAll(); // the board may have been hidden until now
       ask();
     } else {
-      $('#done-title').textContent = total ? 'You are done for now' : 'Nothing to practice yet';
+      $('#done-title').textContent = total ? "You're all caught up" : 'No puzzles yet';
       $('#done-text').textContent = total
-        ? 'Missed positions come back after 10 minutes, solved ones after a day or more. Reviewing more games adds new ones.'
-        : 'Positions come from mistakes in reviewed games. Review some games first.';
+        ? 'Puzzles you missed come back after 10 minutes, solved ones after a day or more.'
+        : 'I make them from mistakes in your reviewed games. Come back once a few games are reviewed.';
     }
   } catch (e) {
     if (mine === request) error.textContent = message(e);

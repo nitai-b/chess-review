@@ -1,31 +1,33 @@
 ---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Chess review" current="games">
+<Base title="Your games" current="games">
   <main>
     <header>
       <div>
-        <h1 id="heading">Chess review</h1>
+        <h1 id="heading">Welcome!</h1>
         <p id="sync" class="muted" role="status"></p>
-        <p id="auto" class="muted" hidden><span id="auto-text"></span> <button id="auto-toggle" class="link"></button></p>
       </div>
       <div class="actions" id="actions" hidden>
         <button id="refresh">Check for new games</button>
-        <button id="change">Change player</button>
+        <button id="filter" aria-expanded="false" aria-controls="filters">Filter</button>
       </div>
     </header>
 
-    <p id="engine-error" class="error notice panel" hidden></p>
+    <p id="engine-error" class="error pad panel" hidden></p>
 
-    <form id="user-form" class="panel" hidden>
-      <label for="username">Your chess.com username</label>
-      <div class="row">
-        <input id="username" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="50" />
-        <button class="primary">Import games</button>
-      </div>
-      <p id="user-error" class="error" role="alert"></p>
-      <p class="muted">Finished games are public, so no password is needed. They are stored on this computer.</p>
-    </form>
+    <div id="welcome" class="coach" hidden>
+      <img src="/knight.svg" alt="" />
+      <form id="user-form" class="bubble">
+        <label for="username">What's your chess.com username?</label>
+        <p id="user-help">I'll fetch your finished games and show you what to work on. They are public, so I don't need a password.</p>
+        <div class="row">
+          <input id="username" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="50" />
+          <button class="primary">Get my games</button>
+        </div>
+        <p id="user-error" class="error" role="alert"></p>
+      </form>
+    </div>
 
     <section id="library" hidden>
       <form id="filters">
@@ -47,16 +49,38 @@ import Base from '../layouts/Base.astro';
           <option value="yes">Reviewed</option><option value="no">Not reviewed</option>
         </select>
         <input name="opponent" type="search" placeholder="Opponent" aria-label="Opponent" />
-        <button type="button" id="bulk">Review the latest 10</button>
       </form>
       <p id="list-error" class="error" role="alert"></p>
-      <ol id="games" class="panel"></ol>
-      <p id="empty" class="panel notice muted" hidden></p>
+      <ol id="games"></ol>
+      <p id="empty" class="panel pad muted" hidden></p>
       <nav aria-label="Pages">
         <button id="prev">Newer</button>
         <span id="page" class="muted">Loading games…</span>
         <button id="next">Older</button>
       </nav>
+
+      <section id="background" class="panel pad">
+        <h2>Background reviews</h2>
+        <p id="auto-text"></p>
+        <form id="auto">
+          <label>Older games
+            <select name="perHour">
+              <option value="off">Off</option>
+              <option value="5">5 an hour</option>
+              <option value="10">10 an hour</option>
+              <option value="20">20 an hour</option>
+              <option value="40">40 an hour</option>
+              <option value="0">As fast as possible</option>
+            </select>
+          </label>
+          <label>Processor use
+            <select name="cores"></select>
+          </label>
+        </form>
+        <p class="muted">Older games only run while your computer is quiet. A game you just finished is reviewed right away, and one you ask for uses full power.</p>
+        <p id="auto-error" class="error" role="alert"></p>
+      </section>
+      <p class="account muted">Showing games of <strong id="player"></strong>. <button id="change" class="link">Change player</button></p>
     </section>
   </main>
 </Base>
@@ -66,53 +90,60 @@ import Base from '../layouts/Base.astro';
 </script>
 
 <style is:global>
-  main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
-  .actions, .row, #filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-  .notice { padding: 1rem; margin-bottom: 1rem; }
-  #user-form { padding: 1.25rem; max-width: 32rem; display: grid; gap: 0.625rem; margin-bottom: 1.25rem; }
-  #user-form label { font-weight: 600; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 0.75rem; margin-bottom: 1.125rem; }
+  .actions, .row, #filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
+  #engine-error { margin-bottom: 1rem; }
+  #filter { display: none; }
+  #welcome { max-width: 40rem; margin-bottom: 1.25rem; }
+  #user-form label { font-weight: 800; font-size: 1.25rem; }
+  #user-form .row { margin-top: 0.875rem; }
   #user-form input { flex: 1; min-width: 10rem; }
-  #user-error:empty, #list-error:empty { display: none; }
-  #filters { margin-bottom: 0.75rem; }
+  #filters { margin-bottom: 1rem; }
   #filters input { flex: 1 1 8rem; min-width: 0; }
-  #games { list-style: none; margin: 0; padding: 0; overflow: hidden; }
-  #games:empty { display: none; }
+  #games { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   .game {
     display: grid;
-    grid-template-columns: 4.5rem minmax(10rem, 1.1fr) minmax(8rem, 1.4fr) 6.5rem 7rem;
+    grid-template-columns: 4.5rem minmax(10rem, 1.2fr) minmax(8rem, 1.3fr) 7rem 7.5rem;
     grid-template-areas: 'result opponent opening when review';
     align-items: center;
-    gap: 0.25rem 1rem;
-    padding: 0.625rem 1rem;
-    border-top: 1px solid var(--line);
+    gap: 0.125rem 1rem;
+    min-height: 4.25rem;
+    padding: 0.5rem 1.125rem;
+    border-radius: 16px;
+    background: var(--panel);
     position: relative;
   }
-  .game:first-child { border-top: 0; }
-  .game:hover { background: var(--sunken); }
-  .game a { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
-  .game a::after { content: ''; position: absolute; inset: 0; }
+  .game:hover { background: var(--selected); }
+  .game a { color: inherit; font-weight: 800; text-decoration: none; overflow-wrap: anywhere; }
+  .game a::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
   .game a:focus-visible { outline: none; }
-  .game:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .result { grid-area: result; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
-  .piece { width: 0.875rem; height: 0.875rem; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
-  .piece.white { background: #fff; }
-  .piece.black { background: #1b222a; }
-  .opponent { grid-area: opponent; min-width: 0; }
-  .opening { grid-area: opening; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .when { grid-area: when; font-size: 0.875rem; line-height: 1.3; }
-  .review { grid-area: review; justify-self: end; text-align: right; position: relative; z-index: 1; font-size: 0.875rem; }
-  .review strong { font-size: 1.0625rem; }
+  .game:has(a:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .result { grid-area: result; justify-self: start; min-width: 3.5rem; padding: 0.1875rem 0.625rem; border-radius: 99px; text-align: center; font-weight: 800; font-size: 0.9375rem; }
+  .result.won { background: light-dark(#d3eed9, #1f4a2d); color: light-dark(#1d5e2f, #a5e6b3); }
+  .result.lost { background: light-dark(#fbdedb, #552724); color: light-dark(#8f1d17, #ffbdb6); }
+  .result.drew { background: light-dark(#e3e9e7, #2f4444); color: var(--ink); }
+  .opponent { grid-area: opponent; min-width: 0; display: flex; align-items: center; gap: 0.5rem; }
+  .opening { grid-area: opening; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .when { grid-area: when; font-size: 0.9375rem; line-height: 1.3; }
+  .review { grid-area: review; justify-self: end; text-align: right; position: relative; z-index: 1; font-size: 0.875rem; line-height: 1.25; }
+  .review strong { font-size: 1.25rem; }
   .review progress { width: 6rem; }
   .review.done { pointer-events: none; }
-  #library nav { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
-  @media (max-width: 46rem) {
-    .game {
-      grid-template-columns: 4.25rem minmax(0, 1fr) auto;
-      grid-template-areas: 'result opponent review' 'when opening review';
-    }
-    .when > :first-child { display: none; }
-    #filters select, #filters button { flex: 1 1 40%; min-width: 0; }
+  #library nav { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1.25rem; }
+  #background { margin-top: 2rem; scroll-margin-top: 1rem; }
+  #background p { margin-top: 0.375rem; }
+  #background .muted { font-size: 0.9375rem; }
+  #auto { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin: 0.875rem 0; }
+  #auto label { display: grid; gap: 0.25rem; font-weight: 700; flex: 0 1 15rem; }
+  .account { margin-top: 1.25rem; text-align: center; font-size: 0.9375rem; }
+  @media (max-width: 50rem) {
+    .game { grid-template-columns: 4.25rem minmax(0, 1fr) auto; grid-template-areas: 'result opponent review' 'result opening review'; padding-inline: 0.875rem; gap: 0 0.75rem; }
+    .when { display: none; }
+    .opening { font-size: 0.875rem; }
+    #filter { display: block; }
+    #filters:not(.open) { display: none; }
+    #filters select { flex: 1 1 40%; min-width: 0; }
     #filters input { flex-basis: 100%; }
+    #auto label { flex: 1 1 100%; }
   }
 </style>

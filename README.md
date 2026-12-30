@@ -29,17 +29,20 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 ## Using it
 
 - Enter your username once. The app then checks chess.com every 15 minutes and reviews new games
-  by itself. Older games follow, newest first, while the computer is mostly idle. For an account
-  with thousands of games that takes days; "Turn off" on the Games page stops it.
-- **Home** has your latest game with its biggest mistake, the positions ready to practice, and
-  whether you leave fewer pieces hanging than you used to.
+  by itself. Older games follow, newest first, while the computer is mostly idle.
+- "Background reviews" at the bottom of the Games page limits how many older games are reviewed
+  per hour (10 to start with) and how many processor cores that uses (one), or turns it off.
+- **Home** has your latest game, five practice puzzles a day, and whether you leave fewer pieces
+  hanging than you used to.
 - On a phone, open the Tailscale address and use "Add to Home Screen" to get it as an app.
-- In a game: arrow keys step, `N` jumps to the next slip, `F` flips the board. Drag a piece,
-  or click a move in an engine line, to try something else. Pawns promote to a queen there.
+- In a game, the coach walks you through the moments that mattered; "Show me" plays a line on the
+  board. "Show engine details" adds the scores and engine lines.
+- Arrow keys step, `N` goes to the next moment, `F` flips the board. Drag a piece to try something
+  else. Pawns promote to a queen there.
 - Quick, Standard and Deep search 150 thousand, 500 thousand and 2 million nodes per position.
 - Variants such as Chess960 are skipped.
 
-- **Patterns** adds up your games: which openings score worst, and how often you slip by part of
+- **Habits** adds up your games: which openings score worst, and how often you slip by part of
   the game, time left, position and piece. Openings use every game; the rest needs reviews.
 - **Practice** turns your own mistakes into positions to solve. Any move that keeps your winning
   chances counts, not just the engine's. Missed positions return after 10 minutes, solved ones
@@ -63,7 +66,7 @@ Engine scores become a win chance using Lichess's curve. A move is judged by how
   to win an already won game.
 - **Great**: the only good move, by at least 15 points, and not a simple capture.
 - **Miss**: the opponent had just slipped, and this move handed the chance back.
-- **Slips** on the patterns page are mistakes, misses and blunders, not inaccuracies.
+- **Slips** on the Habits page are mistakes, misses and blunders, not inaccuracies.
 - **Book**: the position is in the [lichess opening set](https://github.com/lichess-org/chess-openings) (CC0).
 
 Explanations are not written by the engine or an AI model. The app replays Stockfish's line and
@@ -89,7 +92,7 @@ Copyright (C) 2026 nitai-b. Free software under the GNU General Public License, 
 any later version; see [LICENSE](LICENSE).
 
 The board is [chessground](https://github.com/lichess-org/chessground) (GPL-3.0-or-later), which
-is built into the app. [Stockfish](https://github.com/official-stockfish/Stockfish) (GPL-3.0) is
+is built into the app, and the knight is from its cburnett piece set by Colin M.L. Burnett. [Stockfish](https://github.com/official-stockfish/Stockfish) (GPL-3.0) is
 not part of this repository: `make engine` downloads the official release, and the app runs it as
 a separate program.
 

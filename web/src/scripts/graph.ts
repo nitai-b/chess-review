@@ -1,4 +1,4 @@
-import { $, classes, formatScore, type Class, type Review } from './api';
+import { $, classes, type Class, type Review } from './api';
 
 const NS = 'http://www.w3.org/2000/svg';
 const HEIGHT = 104;
@@ -13,6 +13,7 @@ function svg(tag: string, attrs: Record<string, string | number>) {
 /** Draws White's win chance per position. White's share fills from the bottom. */
 export function createGraph(review: Review, go: (ply: number) => void) {
   const figure = $('#graph');
+  const plot = $('#graph .plot');
   const root = $<SVGSVGElement>('#graph svg');
   const tip = $('#tip');
   const last = review.positions.length - 1;
@@ -29,7 +30,7 @@ export function createGraph(review: Review, go: (ply: number) => void) {
   };
 
   function draw() {
-    width = figure.clientWidth;
+    width = plot.clientWidth;
     if (!width) return;
     root.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
     const pts = review.positions.map((p, i) => `L${x(i).toFixed(1)} ${y(p.win).toFixed(1)}`);
@@ -58,10 +59,10 @@ export function createGraph(review: Review, go: (ply: number) => void) {
     place(hover, ply);
     hover.setAttribute('visibility', 'visible');
     const score = document.createElement('strong');
-    score.textContent = formatScore(p.score, p.win);
-    tip.replaceChildren(score, m ? ` ${m.number}${m.color === 'white' ? '.' : '…'} ${m.san}, ${classes[m.class].label.toLowerCase()}` : ' Start');
+    score.textContent = `${Math.round(p.win * 100)}% for White`;
+    tip.replaceChildren(score, m ? `, ${m.number}${m.color === 'white' ? '.' : '…'} ${m.san}, ${classes[m.class].label.toLowerCase()}` : ', start');
     tip.hidden = false;
-    tip.style.left = `${Math.min(width - tip.offsetWidth, Math.max(0, x(ply) - tip.offsetWidth / 2))}px`;
+    tip.style.left = `${plot.offsetLeft + Math.min(width - tip.offsetWidth, Math.max(0, x(ply) - tip.offsetWidth / 2))}px`;
   });
   root.addEventListener('pointerleave', () => {
     tip.hidden = true;
@@ -70,7 +71,7 @@ export function createGraph(review: Review, go: (ply: number) => void) {
   root.addEventListener('click', (e) => go(plyAt(e)));
 
   figure.hidden = false;
-  new ResizeObserver(draw).observe(figure);
+  new ResizeObserver(draw).observe(plot);
   draw();
   return (ply: number) => {
     current = ply;

@@ -53,7 +53,7 @@ func digest(r *review.Review, white bool, timeControl string) *Digest {
 	if white {
 		color = "white"
 	}
-	r.Explain(func(m review.Move) bool { return m.Color == color && isSlip(m.Class) })
+	r.Explain(review.ColorOf(white), func(m review.Move) bool { return m.Color == color && isSlip(m.Class) })
 	d := &Digest{best: 0, low: 1}
 	left := base
 	for i, m := range r.Moves {

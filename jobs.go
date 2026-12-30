@@ -25,11 +25,15 @@ type Job struct {
 	Error  string `json:"error,omitempty"`
 	Auto   bool   `json:"auto"` // picked by the app, not asked for
 	nodes  int
+	// Only automatic jobs have these: they make way for requested ones.
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // Reviewer works through games one at a time, spreading each game's positions
 // over several single-threaded engines. Games someone asked for go first. When
-// there are none it picks unreviewed games itself, newest first.
+// there are none it picks unreviewed games itself, newest first, within the
+// limits set for that.
 type Reviewer struct {
 	store   *store.Store
 	path    string
@@ -37,6 +41,7 @@ type Reviewer struct {
 
 	mu     sync.Mutex
 	paused time.Time // no automatic reviews before this, after a failure
+	last   time.Time // when it last started on an older game by itself
 	busy   bool      // older games are waiting for the computer to be idle
 	jobs   []*Job    // waiting and running jobs in order, plus failed ones
 	wake   chan struct{}
@@ -70,6 +75,23 @@ func (r *Reviewer) Busy() bool {
 	return r.busy
 }
 
+// Interrupt drops the automatic review in progress, if any. The game is
+// picked again later.
+func (r *Reviewer) Interrupt() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.interrupt()
+}
+
+func (r *Reviewer) interrupt() {
+	for _, j := range r.jobs {
+		if j.cancel != nil && j.State == "running" {
+			j.cancel()
+			r.last = time.Time{}
+		}
+	}
+}
+
 func (r *Reviewer) Jobs() []Job {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -97,6 +119,7 @@ func (r *Reviewer) Add(ctx context.Context, gameID int64, nodes int) error {
 		return err
 	}
 	r.jobs = append(r.jobs, &Job{GameID: gameID, State: "queued", nodes: nodes})
+	r.interrupt()
 	r.Wake()
 	return nil
 }
@@ -118,7 +141,7 @@ func (r *Reviewer) take() *Job {
 func (r *Reviewer) pick(ctx context.Context) (*Job, time.Duration) {
 	r.mu.Lock()
 	r.busy = false
-	wait := time.Until(r.paused)
+	wait, last := time.Until(r.paused), r.last
 	failed := map[int64]bool{}
 	for _, j := range r.jobs {
 		failed[j.GameID] = true
@@ -130,6 +153,14 @@ func (r *Reviewer) pick(ctx context.Context) (*Job, time.Duration) {
 	if wait > 0 {
 		return nil, wait
 	}
+	limits, err := r.store.Auto(ctx)
+	if err != nil {
+		log.Printf("pick a game: %v", err)
+		return nil, time.Minute
+	}
+	if !limits.On {
+		return nil, time.Hour // turning it on wakes us
+	}
 	game, err := r.unreviewed(ctx, failed)
 	if err != nil {
 		log.Printf("pick a game: %v", err)
@@ -138,11 +169,23 @@ func (r *Reviewer) pick(ctx context.Context) (*Job, time.Duration) {
 	if game == nil {
 		return nil, time.Hour // a sync wakes us when there are new games
 	}
-	if time.Since(time.Unix(game.EndTime, 0)) > recent && !idle(ctx) {
-		r.mu.Lock()
-		r.busy = true
-		r.mu.Unlock()
-		return nil, 30 * time.Second
+	old := time.Since(time.Unix(game.EndTime, 0)) > recent
+	if old {
+		if limits.PerHour > 0 {
+			if wait := time.Until(last.Add(time.Hour / time.Duration(limits.PerHour))); wait > 0 {
+				return nil, wait
+			}
+		}
+		if !idle(ctx) {
+			r.mu.Lock()
+			r.busy = true
+			r.mu.Unlock()
+			return nil, 30 * time.Second
+		}
+		// The settings may have changed during the look at the CPU.
+		if now, err := r.store.Auto(ctx); err != nil || now != limits {
+			return nil, time.Second
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -152,16 +195,16 @@ func (r *Reviewer) pick(ctx context.Context) (*Job, time.Duration) {
 		}
 	}
 	job := &Job{GameID: game.ID, State: "running", Auto: true, nodes: presets["standard"]}
+	job.ctx, job.cancel = context.WithCancel(ctx)
+	if old {
+		r.last = time.Now()
+	}
 	r.jobs = append(r.jobs, job)
 	return job, 0
 }
 
 // unreviewed is the newest game without a review, or nil.
 func (r *Reviewer) unreviewed(ctx context.Context, skip map[int64]bool) (*store.Result, error) {
-	on, err := r.store.Auto(ctx)
-	if err != nil || !on {
-		return nil, err
-	}
 	user, err := r.store.Username(ctx)
 	if err != nil || user == "" {
 		return nil, err
@@ -183,7 +226,11 @@ func (r *Reviewer) finish(job *Job, err error) {
 			log.Printf("review queue: %v", err)
 		}
 	}
-	if err != nil {
+	dropped := job.ctx != nil && job.ctx.Err() != nil
+	if job.cancel != nil {
+		job.cancel()
+	}
+	if err != nil && !dropped {
 		if job.Auto {
 			r.paused = time.Now().Add(5 * time.Minute) // do not burn through every game
 		}
@@ -227,11 +274,12 @@ func (r *Reviewer) Run(ctx context.Context) {
 			}
 		}
 		var err error
-		if engines == nil {
-			engines, err = r.start()
-		}
-		if err == nil {
-			err = r.review(ctx, job, engines)
+		if engines, err = r.resize(engines, r.cores(ctx, job)); err == nil {
+			work := ctx
+			if job.ctx != nil {
+				work = job.ctx
+			}
+			err = r.review(work, job, engines)
 		}
 		if ctx.Err() != nil {
 			return
@@ -243,19 +291,32 @@ func (r *Reviewer) Run(ctx context.Context) {
 	}
 }
 
-func (r *Reviewer) start() ([]*engine.Engine, error) {
-	var out []*engine.Engine
-	for range r.workers {
+// cores is how many engines a job may use. The limit is for automatic ones.
+func (r *Reviewer) cores(ctx context.Context, job *Job) int {
+	if !job.Auto {
+		return r.workers
+	}
+	limits, err := r.store.Auto(ctx)
+	if err != nil {
+		return 1
+	}
+	return min(r.workers, max(1, limits.Cores))
+}
+
+// resize starts or closes engines until there are n.
+func (r *Reviewer) resize(engines []*engine.Engine, n int) ([]*engine.Engine, error) {
+	for len(engines) > n {
+		engines[len(engines)-1].Close()
+		engines = engines[:len(engines)-1]
+	}
+	for len(engines) < n {
 		e, err := engine.Start(r.path, 64)
 		if err != nil {
-			for _, e := range out {
-				e.Close()
-			}
-			return nil, err
+			return engines, err
 		}
-		out = append(out, e)
+		engines = append(engines, e)
 	}
-	return out, nil
+	return engines, nil
 }
 
 func (r *Reviewer) review(ctx context.Context, job *Job, engines []*engine.Engine) error {

@@ -32,7 +32,12 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, counts := practice.Next(mistakes(results, digests, ""), seen, practice.Key{}, time.Now())
-	out := map[string]any{"practice": counts, "hanging": patterns.Hanging(results, digests)}
+	today, err := s.store.PracticeDays(ctx, time.Now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := map[string]any{"practice": counts, "today": today, "hanging": patterns.Hanging(results, digests)}
 	if len(results) > 0 {
 		g, err := s.store.Game(ctx, results[0].ID)
 		if err != nil {
@@ -64,6 +69,6 @@ func worst(g store.Game, white bool) *moment {
 		return nil
 	}
 	m := &g.Review.Moves[at]
-	g.Review.Explain(func(x review.Move) bool { return x.Number == m.Number && x.Color == color })
+	g.Review.Explain(review.ColorOf(white), func(x review.Move) bool { return x.Number == m.Number && x.Color == color })
 	return &moment{Ply: at + 1, FEN: g.Review.Positions[at+1].FEN, Move: *m}
 }

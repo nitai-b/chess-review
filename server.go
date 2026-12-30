@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -73,7 +74,7 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	on, err := s.store.Auto(r.Context())
+	auto, err := s.store.Auto(r.Context())
 	if err != nil {
 		fail(w, err)
 		return
@@ -85,21 +86,37 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, map[string]any{
 		"username": user, "sync": s.syncer.Status(), "jobs": s.reviewer.Jobs(), "engineError": s.engineError,
-		"auto": map[string]any{"on": on, "left": left, "busy": s.reviewer.Busy()},
+		"auto": map[string]any{
+			"on": auto.On, "perHour": auto.PerHour, "cores": min(auto.Cores, s.reviewer.workers), "maxCores": s.reviewer.workers,
+			"left": left, "busy": s.reviewer.Busy(),
+		},
 	})
 }
 
+// setAuto changes the settings that are given and keeps the others.
 func (s *Server) setAuto(w http.ResponseWriter, r *http.Request) {
-	var in struct{ On bool }
-	if !read(w, r, &in) {
-		return
-	}
-	if err := s.store.SetAuto(r.Context(), in.On); err != nil {
+	old, err := s.store.Auto(r.Context())
+	if err != nil {
 		fail(w, err)
 		return
 	}
+	in := old
+	if !read(w, r, &in) {
+		return
+	}
+	if in.PerHour < 0 || in.PerHour > 1000 || in.Cores < 1 || in.Cores > s.reviewer.workers {
+		problem(w, http.StatusBadRequest, fmt.Sprintf("Pick 0 to 1000 games per hour and 1 to %d cores.", s.reviewer.workers))
+		return
+	}
+	if err := s.store.SetAuto(r.Context(), in); err != nil {
+		fail(w, err)
+		return
+	}
+	if !in.On || in.Cores != old.Cores {
+		s.reviewer.Interrupt() // so it takes effect at once
+	}
 	s.reviewer.Wake()
-	reply(w, map[string]bool{"on": in.On})
+	reply(w, in)
 }
 
 func (s *Server) setUser(w http.ResponseWriter, r *http.Request) {
@@ -217,7 +234,16 @@ func (s *Server) game(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if g.Review != nil {
-		g.Review.Explain(nil)
+		you := chess.NoColor
+		if user, err := s.store.Username(r.Context()); err == nil && user != "" {
+			switch {
+			case strings.EqualFold(user, g.White.Name):
+				you = chess.White
+			case strings.EqualFold(user, g.Black.Name):
+				you = chess.Black
+			}
+		}
+		g.Review.Explain(you, nil)
 	}
 	reply(w, g)
 }

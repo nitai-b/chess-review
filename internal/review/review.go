@@ -280,7 +280,7 @@ func (g *Game) annotate(results [][]engine.Line, name string, nodes int) *Review
 	}
 
 	r.White.Accuracy, r.Black.Accuracy = gameAccuracy(wins, g.Positions[0].Turn() == chess.White)
-	r.Explain(nil)
+	r.Explain(chess.NoColor, nil)
 	return r
 }
 
@@ -323,6 +323,14 @@ func classify(before, after *chess.Position, m *chess.Move, lines []engine.Line,
 		return Great
 	}
 	return Best
+}
+
+// ColorOf turns "is White" into a color.
+func ColorOf(white bool) chess.Color {
+	if white {
+		return chess.White
+	}
+	return chess.Black
 }
 
 // Readable converts engine lines to SAN and to White's point of view.
