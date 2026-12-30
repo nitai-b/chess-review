@@ -15,8 +15,14 @@ make build
 ./chess-review  # http://127.0.0.1:7071
 ```
 
-`make install` sets it up as a systemd user service instead. Options: `-addr`, `-data`,
-`-engine`, and `-workers` (engines to run in parallel, by default one less than the CPU count).
+`make install` sets it up as a systemd user service instead. The app has no login and only
+listens on this machine; to reach it from your other devices, share it with your tailnet:
+
+```bash
+tailscale serve --bg --https=8443 7071
+```
+
+Options: `-addr`, `-data`, `-engine`, and `-workers` (engines to run in parallel, by default one less than the CPU count).
 
 Building needs Go and Node. For front-end work, keep the server running and use `make dev`.
 
@@ -30,6 +36,9 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 
 - **Patterns** adds up your games: which openings score worst, and how often you slip by part of
   the game, time left, position and piece. Openings use every game; the rest needs reviews.
+- **Practice** turns your own mistakes into positions to solve. Any move that keeps your winning
+  chances counts, not just the engine's. Missed positions return after 10 minutes, solved ones
+  after 1, 3, 7, 21 and then 60 days.
 - The theme follows your system. The button at the top right switches it, and is remembered.
 
 ## How moves are judged
@@ -52,13 +61,19 @@ Engine scores become a win chance using Lichess's curve. A move is judged by how
 - **Slips** on the patterns page are mistakes, misses and blunders, not inaccuracies.
 - **Book**: the position is in the [lichess opening set](https://github.com/lichess-org/chess-openings) (CC0).
 
+Explanations are not written by the engine or an AI model. The app replays Stockfish's line and
+looks for hanging pieces, removed defenders, forks, pins, skewers, discovered attacks and mates.
+A tactic is only named if the line really wins something with it. They are worked out when a game
+is opened, so older reviews improve along with the app.
+
 Accuracy uses Lichess's published formula. chess.com's is private, so the numbers differ: in ten
 test games they were usually within about 10 points, and up to 21 apart in games full of blunders.
 
 ## Layout
 
 - `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
-  `internal/openings` book, `internal/patterns` habits across games, `internal/store` SQLite
+  `internal/openings` book, `internal/patterns` habits across games,
+  `internal/practice` repeat schedule, `internal/store` SQLite
 - `sync.go` imports, `jobs.go` review queue, `server.go` HTTP API
 - `web/` Astro site, embedded into the binary
 

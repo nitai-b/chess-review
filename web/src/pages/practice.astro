@@ -1,0 +1,35 @@
+---
+import '@lichess-org/chessground/assets/chessground.base.css';
+import '@lichess-org/chessground/assets/chessground.brown.css';
+import '@lichess-org/chessground/assets/chessground.cburnett.css';
+import '../styles/game.css';
+import '../styles/practice.css';
+import Base from '../layouts/Base.astro';
+---
+<Base title="Practice" current="practice" wide>
+  <main>
+    <header>
+      <h1>Practice your own mistakes</h1>
+      <p id="counts" class="muted"></p>
+      <select id="theme-filter" aria-label="Kind of mistake"><option value="">All mistakes</option></select>
+    </header>
+    <p id="error" class="error" role="alert"></p>
+    <div id="done" class="panel pad" hidden>
+      <h2 id="done-title"></h2>
+      <p id="done-text" class="muted"></p>
+      <p><a href="/patterns/">Go to patterns</a></p>
+    </div>
+    <div id="layout" hidden>
+      <section class="play" aria-label="Board">
+        <div class="board-box"><div id="board"></div></div>
+      </section>
+      <section class="notes">
+        <div id="coach" class="panel pad" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/practice';
+</script>

@@ -45,6 +45,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/games/{id}/review", s.review)
 	mux.HandleFunc("POST /api/eval", s.eval)
 	mux.HandleFunc("GET /api/patterns", s.patterns)
+	mux.HandleFunc("GET /api/practice", s.nextPractice)
+	mux.HandleFunc("POST /api/practice/{id}/{ply}", s.answerPractice)
 	static, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		panic(err)
@@ -175,9 +177,14 @@ func (s *Server) load(w http.ResponseWriter, r *http.Request) (store.Game, bool)
 }
 
 func (s *Server) game(w http.ResponseWriter, r *http.Request) {
-	if g, ok := s.load(w, r); ok {
-		reply(w, g)
+	g, ok := s.load(w, r)
+	if !ok {
+		return
 	}
+	if g.Review != nil {
+		g.Review.Explain(nil)
+	}
+	reply(w, g)
 }
 
 func (s *Server) review(w http.ResponseWriter, r *http.Request) {

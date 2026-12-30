@@ -34,17 +34,6 @@ const (
 	Blunder    Class = "blunder"
 )
 
-// Cause groups slips by what went wrong.
-type Cause string
-
-const (
-	AllowsMate     Cause = "allows-mate"
-	MissesMate     Cause = "misses-mate"
-	LosesMaterial  Cause = "loses-material"
-	MissesMaterial Cause = "misses-material"
-	Positional     Cause = "positional"
-)
-
 // Win chance given up before a move drops to the next class.
 const (
 	excellentLoss  = 0.02
@@ -78,10 +67,9 @@ type Move struct {
 	Class    Class    `json:"class"`
 	Loss     float64  `json:"loss"`
 	Accuracy float64  `json:"accuracy"`
-	Note     string   `json:"note"`
-	Cause    Cause    `json:"cause,omitempty"` // why it was a slip
 	Clock    *float64 `json:"clock,omitempty"` // seconds left
 	Spent    *float64 `json:"spent,omitempty"` // seconds used
+	Explanation
 }
 
 type Side struct {
@@ -279,21 +267,20 @@ func (g *Game) annotate(results [][]engine.Line, name string, nodes int) *Review
 			mv.Accuracy = 100
 		}
 
-		var named *openings.Opening
 		if inBook {
-			named, inBook = openings.Lookup(after)
-			if named != nil {
+			var named *openings.Opening
+			if named, inBook = openings.Lookup(after); named != nil {
 				r.Opening = named
 			}
 		}
 		mv.Class = classify(before, after, m, results[i], isBest, inBook, mv.Loss, prevLoss, winAfter)
-		mv.Note, mv.Cause = g.note(i, mv, results, r.Opening)
 		side.Counts[mv.Class]++
 		prevLoss = mv.Loss
 		r.Moves = append(r.Moves, mv)
 	}
 
 	r.White.Accuracy, r.Black.Accuracy = gameAccuracy(wins, g.Positions[0].Turn() == chess.White)
+	r.Explain(nil)
 	return r
 }
 
@@ -336,87 +323,6 @@ func classify(before, after *chess.Position, m *chess.Move, lines []engine.Line,
 		return Great
 	}
 	return Best
-}
-
-// note explains the verdict in a sentence and, for a slip, names its cause.
-func (g *Game) note(i int, mv Move, results [][]engine.Line, opening *openings.Opening) (string, Cause) {
-	switch mv.Class {
-	case Book:
-		if opening != nil {
-			return opening.Name + ".", ""
-		}
-		return "A known opening move.", ""
-	case Forced:
-		return "The only legal move.", ""
-	case Brilliant:
-		return "Gives up material, and it works.", ""
-	case Great:
-		return "The only good move here.", ""
-	case Best:
-		return "The engine's first choice.", ""
-	case Excellent:
-		return "As good as the best move, or very close.", ""
-	case Good:
-		return "Fine, though there was something slightly better.", ""
-	}
-
-	best, reply := results[i][0], results[i+1]
-	var now engine.Score // for the player who moved
-	if len(reply) > 0 {
-		now = reply[0].Score.Neg()
-	}
-	if now.Mate != nil && *now.Mate < 0 {
-		return fmt.Sprintf("Allows mate in %d.", -*now.Mate), AllowsMate
-	}
-	if best.Score.Mate != nil && *best.Score.Mate > 0 && (now.Mate == nil || *now.Mate < 0) {
-		return fmt.Sprintf("Misses mate in %d.", *best.Score.Mate), MissesMate
-	}
-	mover := g.Positions[i].Turn()
-	start := balance(g.Positions[i], mover)
-	ideal := settled(g.Positions[i], best.PV, mover, 1)
-	if len(reply) > 0 {
-		// Material that was lost anyway is not this move's fault.
-		if lost := min(start, ideal) - settled(g.Positions[i+1], reply[0].PV, mover, 0); lost > 0 {
-			san := Readable(g.Positions[i+1], reply[:1], 1)[0].SAN[0]
-			return fmt.Sprintf("Loses %s after %s.", points(lost), san), LosesMaterial
-		}
-	}
-	if won := ideal - start; won > 0 {
-		return fmt.Sprintf("Misses a chance to win %s.", points(won)), MissesMaterial
-	}
-	switch {
-	case winChance(best.Score) >= 0.7 && winChance(now) < 0.7:
-		return "Lets a clear advantage slip.", Positional
-	case winChance(now) < 0.3 && winChance(best.Score) >= 0.3:
-		return "Hands over a clear advantage.", Positional
-	}
-	return "Gives the opponent an easier game.", Positional
-}
-
-func points(n int) string {
-	if n == 1 {
-		return "a pawn"
-	}
-	return fmt.Sprintf("about %d points of material", n)
-}
-
-// settled plays a line and returns the material balance for c at the last
-// quiet point within eight plies: c has just moved and the line's next move is
-// not a capture. first is 1 when c makes the line's first move, else 0.
-func settled(p *chess.Position, pv []string, c chess.Color, first int) int {
-	out := balance(p, c)
-	for n, uci := range pv {
-		m, err := chess.UCINotation{}.Decode(p, uci)
-		if err != nil || n >= 9 {
-			break
-		}
-		capture := p.Board().Piece(m.S2()) != chess.NoPiece
-		if n > 0 && n%2 == first && !capture {
-			out = balance(p, c)
-		}
-		p = p.Update(m)
-	}
-	return out
 }
 
 // Readable converts engine lines to SAN and to White's point of view.

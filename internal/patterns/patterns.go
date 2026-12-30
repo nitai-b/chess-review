@@ -177,7 +177,7 @@ func Summarise(results []store.Result, digests map[int64]*Digest) *Report {
 	r.Worst = r.Worst[:min(worstShown, len(r.Worst))]
 
 	r.Phase, r.Clock, r.Situation, r.Piece = phases, clocks, situations, pieces
-	for _, k := range []review.Cause{review.LosesMaterial, review.MissesMaterial, review.AllowsMate, review.MissesMate, review.Positional} {
+	for _, k := range []review.Cause{review.Hangs, review.LosesMaterial, review.MissesMaterial, review.AllowsTactic, review.MissesTactic, review.AllowsMate, review.MissesMate, review.Positional} {
 		r.Causes = append(r.Causes, Cause{k, causes[k]})
 	}
 	slices.SortStableFunc(r.Causes, func(a, b Cause) int { return cmp.Compare(b.Count, a.Count) })

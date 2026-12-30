@@ -1,7 +1,7 @@
 ---
 import '@fontsource-variable/archivo/wdth.css';
 import '../styles/global.css';
-interface Props { title: string; current?: 'games' | 'patterns'; wide?: boolean }
+interface Props { title: string; current?: 'games' | 'patterns' | 'practice'; wide?: boolean }
 const { title, current, wide } = Astro.props;
 ---
 <!doctype html>
@@ -24,6 +24,7 @@ const { title, current, wide } = Astro.props;
     <nav class:list={['site', { wide }]} aria-label="Main">
       <a href="/" aria-current={current === 'games' ? 'page' : undefined}>Games</a>
       <a href="/patterns/" aria-current={current === 'patterns' ? 'page' : undefined}>Patterns</a>
+      <a href="/practice/" aria-current={current === 'practice' ? 'page' : undefined}>Practice</a>
       <button id="theme" type="button">Dark mode</button>
     </nav>
     <slot />

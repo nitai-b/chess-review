@@ -3,6 +3,7 @@ package patterns
 import (
 	"testing"
 
+	"github.com/nitai-b/chess-review/internal/engine"
 	"github.com/nitai-b/chess-review/internal/review"
 	"github.com/nitai-b/chess-review/internal/store"
 )
@@ -24,15 +25,17 @@ func TestFamily(t *testing.T) {
 
 func TestSummarise(t *testing.T) {
 	sec := func(v float64) *float64 { return &v }
-	full, rooks := "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "4k2r/8/8/8/8/8/8/R3K3 b - - 0 40"
+	one := 1
+	mated := []review.Line{{Score: engine.Score{Mate: &one}, UCI: "a1a8", SAN: []string{"Ra8+"}}}
+	full, rooks := "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "4k3/8/8/8/8/8/7r/R3K3 b - - 0 40"
 	// Black is winning, then throws it away with little time left.
 	rev := &review.Review{
-		Positions: []review.Position{{FEN: full, Win: .5}, {FEN: full, Win: .5}, {FEN: rooks, Win: .5}, {FEN: rooks, Win: .1}, {FEN: rooks, Win: .9}},
+		Positions: []review.Position{{FEN: full, Win: .5}, {FEN: full, Win: .5}, {FEN: rooks, Win: .5}, {FEN: rooks, Win: .1}, {FEN: rooks, Win: .9, Lines: mated}},
 		Moves: []review.Move{
 			{SAN: "e4", Color: "white", Number: 1, Class: review.Book, Clock: sec(60)},
 			{SAN: "e5", Color: "black", Number: 1, Class: review.Book, Clock: sec(5)},
-			{SAN: "Ra2", Color: "white", Number: 40, Class: review.Blunder, Loss: .4, Cause: review.LosesMaterial, Clock: sec(50)},
-			{SAN: "Rh1+", Color: "black", Number: 40, Class: review.Blunder, Loss: .8, Cause: review.AllowsMate, Clock: sec(4)},
+			{SAN: "Ra2", Color: "white", Number: 40, Class: review.Blunder, Loss: .4, Clock: sec(50)},
+			{SAN: "Rh8", UCI: "h2h8", Color: "black", Number: 40, Class: review.Blunder, Loss: .8, Clock: sec(4)},
 		},
 	}
 	acc := 70.0

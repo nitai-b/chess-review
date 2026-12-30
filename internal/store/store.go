@@ -12,6 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/nitai-b/chess-review/internal/chesscom"
+	"github.com/nitai-b/chess-review/internal/practice"
 	"github.com/nitai-b/chess-review/internal/review"
 )
 
@@ -48,6 +49,14 @@ CREATE TABLE IF NOT EXISTS reviews (
 	black_accuracy REAL NOT NULL,
 	opening TEXT NOT NULL,
 	body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS practice (
+	game_id INTEGER NOT NULL REFERENCES games (id),
+	ply INTEGER NOT NULL,
+	streak INTEGER NOT NULL,
+	attempts INTEGER NOT NULL,
+	due_at INTEGER NOT NULL,
+	PRIMARY KEY (game_id, ply)
 );`
 
 var ErrNotFound = errors.New("not found")
@@ -154,19 +163,19 @@ type Player struct {
 }
 
 type Game struct {
-	ID          int64           `json:"id"`
-	URL         string          `json:"url"`
-	EndTime     int64           `json:"endTime"`
-	Rated       bool            `json:"rated"`
-	TimeClass   string          `json:"timeClass"`
-	TimeControl string          `json:"timeControl"`
-	White       Player          `json:"white"`
-	Black       Player          `json:"black"`
-	Outcome     string          `json:"outcome"`
-	Reason      string          `json:"reason"`
-	Opening     string          `json:"opening"`
-	PGN         string          `json:"pgn,omitempty"` // only for a single game
-	Review      json.RawMessage `json:"review,omitempty"`
+	ID          int64          `json:"id"`
+	URL         string         `json:"url"`
+	EndTime     int64          `json:"endTime"`
+	Rated       bool           `json:"rated"`
+	TimeClass   string         `json:"timeClass"`
+	TimeControl string         `json:"timeControl"`
+	White       Player         `json:"white"`
+	Black       Player         `json:"black"`
+	Outcome     string         `json:"outcome"`
+	Reason      string         `json:"reason"`
+	Opening     string         `json:"opening"`
+	PGN         string         `json:"pgn,omitempty"` // only for a single game
+	Review      *review.Review `json:"review,omitempty"`
 }
 
 const gameColumns = `g.id, g.url, g.end_time, g.rated, g.time_class, g.time_control, g.white, g.white_rating,
@@ -282,7 +291,8 @@ func (s *Store) Game(ctx context.Context, id int64) (Game, error) {
 	}
 	g.PGN = pgn
 	if body.Valid {
-		g.Review = json.RawMessage(body.String)
+		g.Review = &review.Review{}
+		err = json.Unmarshal([]byte(body.String), g.Review)
 	}
 	return g, err
 }
@@ -346,6 +356,32 @@ func (s *Store) Review(ctx context.Context, id int64) (*review.Review, error) {
 	}
 	var r review.Review
 	return &r, json.Unmarshal([]byte(body), &r)
+}
+
+// Practice returns the progress on every position that has been practised.
+func (s *Store) Practice(ctx context.Context) (map[practice.Key]practice.Progress, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT game_id, ply, streak, attempts, due_at FROM practice`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[practice.Key]practice.Progress{}
+	for rows.Next() {
+		var k practice.Key
+		var p practice.Progress
+		var due int64
+		if err := rows.Scan(&k.GameID, &k.Ply, &p.Streak, &p.Attempts, &due); err != nil {
+			return nil, err
+		}
+		p.Due = time.Unix(due, 0)
+		out[k] = p
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SavePractice(ctx context.Context, k practice.Key, p practice.Progress) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO practice VALUES (?,?,?,?,?)`, k.GameID, k.Ply, p.Streak, p.Attempts, p.Due.Unix())
+	return err
 }
 
 func (s *Store) SaveReview(ctx context.Context, id int64, r *review.Review) error {
