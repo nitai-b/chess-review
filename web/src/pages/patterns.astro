@@ -1,0 +1,65 @@
+---
+import '../styles/patterns.css';
+import Base from '../layouts/Base.astro';
+---
+<Base title="Patterns" current="patterns">
+  <main>
+    <h1 id="heading">Patterns</h1>
+    <form id="filters">
+      <select name="days" aria-label="Period">
+        <option value="">All time</option>
+        <option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option>
+      </select>
+      <select name="time" aria-label="Time control">
+        <option value="">All time controls</option>
+        <option value="bullet">Bullet</option><option value="blitz">Blitz</option>
+        <option value="rapid">Rapid</option><option value="daily">Daily</option>
+      </select>
+      <select name="color" aria-label="Color">
+        <option value="">Both colors</option>
+        <option value="white">As White</option><option value="black">As Black</option>
+      </select>
+    </form>
+    <p id="error" class="error" role="alert"></p>
+
+    <p id="empty" class="panel none muted" hidden>No games match these filters.</p>
+    <div id="report" hidden>
+      <dl id="totals"></dl>
+
+      <section id="coverage" class="panel">
+        <div>
+          <p id="coverage-text"></p>
+          <progress id="coverage-bar" aria-label="Review progress" hidden></progress>
+        </div>
+        <button id="more">Review 20 more</button>
+      </section>
+
+      <section id="mistakes">
+        <h2>Where you go wrong</h2>
+        <p class="muted">Mistakes, misses and blunders for every 100 moves you make. Inaccuracies are left out.</p>
+        <div class="charts" id="charts"></div>
+      </section>
+
+      <section id="slips" class="split">
+        <div>
+          <h2>What the mistakes were</h2>
+          <div id="causes" class="panel chart"></div>
+        </div>
+        <div>
+          <h2>Costliest moves</h2>
+          <ol id="worst" class="panel"></ol>
+        </div>
+      </section>
+
+      <section>
+        <h2>Openings</h2>
+        <p class="muted" id="openings-note"></p>
+        <div class="split" id="openings"></div>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/patterns';
+</script>

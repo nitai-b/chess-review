@@ -28,6 +28,23 @@ export interface State {
   engineError: string;
 }
 
+export interface Group { key: string; moves: number; slips: number }
+export interface Conversion { games: number; good: number }
+export interface Opening {
+  name: string; color: 'white' | 'black'; games: number; wins: number; draws: number; losses: number;
+  score: number; accuracy: number | null; reviewed: number;
+}
+export interface Moment {
+  gameId: number; ply: number; number: number; color: 'white' | 'black'; san: string; class: Class;
+  note: string; loss: number; opponent: string; endTime: number;
+}
+export interface Report {
+  games: number; wins: number; draws: number; losses: number; reviewed: number; accuracy: number | null;
+  moves: number; slips: number; winning: Conversion; losing: Conversion; minGames: number; openings: Opening[];
+  phase: Group[]; clock: Group[]; situation: Group[]; piece: Group[];
+  causes: { key: string; count: number }[]; worst: Moment[];
+}
+
 /** Glyph and wording for each verdict, best first. */
 export const classes: Record<Class, { glyph: string; label: string; phrase: string }> = {
   brilliant: { glyph: '!!', label: 'Brilliant', phrase: 'is brilliant' },

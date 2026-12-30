@@ -10,7 +10,8 @@ import { createGraph } from './graph';
 
 const slips: Class[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const quiet: Class[] = ['best', 'excellent', 'good', 'book', 'forced']; // no mark in the move list
-const id = Number(new URLSearchParams(location.search).get('id'));
+const params = new URLSearchParams(location.search);
+const id = Number(params.get('id'));
 
 interface Step { san: string; uci: string; fen: string }
 
@@ -432,6 +433,7 @@ try {
     [formatDate(g.endTime), formatTimeControl(g.timeControl), g.rated ? 'rated' : 'casual', g.opening].filter(Boolean).join(', '), ' ',
     h('a', { href: g.url, target: '_blank', rel: 'noreferrer' }, 'Open on chess.com'));
   $('#layout').hidden = false;
+  ply = Math.max(0, Math.min(fens.length - 1, Number(params.get('ply')) || 0));
   if (state.engineError) {
     $('#review-error').textContent = state.engineError;
     $<HTMLButtonElement>('#review').disabled = true;

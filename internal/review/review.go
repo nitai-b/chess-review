@@ -34,6 +34,17 @@ const (
 	Blunder    Class = "blunder"
 )
 
+// Cause groups slips by what went wrong.
+type Cause string
+
+const (
+	AllowsMate     Cause = "allows-mate"
+	MissesMate     Cause = "misses-mate"
+	LosesMaterial  Cause = "loses-material"
+	MissesMaterial Cause = "misses-material"
+	Positional     Cause = "positional"
+)
+
 // Win chance given up before a move drops to the next class.
 const (
 	excellentLoss  = 0.02
@@ -68,6 +79,7 @@ type Move struct {
 	Loss     float64  `json:"loss"`
 	Accuracy float64  `json:"accuracy"`
 	Note     string   `json:"note"`
+	Cause    Cause    `json:"cause,omitempty"` // why it was a slip
 	Clock    *float64 `json:"clock,omitempty"` // seconds left
 	Spent    *float64 `json:"spent,omitempty"` // seconds used
 }
@@ -275,7 +287,7 @@ func (g *Game) annotate(results [][]engine.Line, name string, nodes int) *Review
 			}
 		}
 		mv.Class = classify(before, after, m, results[i], isBest, inBook, mv.Loss, prevLoss, winAfter)
-		mv.Note = g.note(i, mv, results, r.Opening)
+		mv.Note, mv.Cause = g.note(i, mv, results, r.Opening)
 		side.Counts[mv.Class]++
 		prevLoss = mv.Loss
 		r.Moves = append(r.Moves, mv)
@@ -326,26 +338,26 @@ func classify(before, after *chess.Position, m *chess.Move, lines []engine.Line,
 	return Best
 }
 
-// note explains the verdict in a sentence.
-func (g *Game) note(i int, mv Move, results [][]engine.Line, opening *openings.Opening) string {
+// note explains the verdict in a sentence and, for a slip, names its cause.
+func (g *Game) note(i int, mv Move, results [][]engine.Line, opening *openings.Opening) (string, Cause) {
 	switch mv.Class {
 	case Book:
 		if opening != nil {
-			return opening.Name + "."
+			return opening.Name + ".", ""
 		}
-		return "A known opening move."
+		return "A known opening move.", ""
 	case Forced:
-		return "The only legal move."
+		return "The only legal move.", ""
 	case Brilliant:
-		return "Gives up material, and it works."
+		return "Gives up material, and it works.", ""
 	case Great:
-		return "The only good move here."
+		return "The only good move here.", ""
 	case Best:
-		return "The engine's first choice."
+		return "The engine's first choice.", ""
 	case Excellent:
-		return "As good as the best move, or very close."
+		return "As good as the best move, or very close.", ""
 	case Good:
-		return "Fine, though there was something slightly better."
+		return "Fine, though there was something slightly better.", ""
 	}
 
 	best, reply := results[i][0], results[i+1]
@@ -354,10 +366,10 @@ func (g *Game) note(i int, mv Move, results [][]engine.Line, opening *openings.O
 		now = reply[0].Score.Neg()
 	}
 	if now.Mate != nil && *now.Mate < 0 {
-		return fmt.Sprintf("Allows mate in %d.", -*now.Mate)
+		return fmt.Sprintf("Allows mate in %d.", -*now.Mate), AllowsMate
 	}
 	if best.Score.Mate != nil && *best.Score.Mate > 0 && (now.Mate == nil || *now.Mate < 0) {
-		return fmt.Sprintf("Misses mate in %d.", *best.Score.Mate)
+		return fmt.Sprintf("Misses mate in %d.", *best.Score.Mate), MissesMate
 	}
 	mover := g.Positions[i].Turn()
 	start := balance(g.Positions[i], mover)
@@ -366,19 +378,19 @@ func (g *Game) note(i int, mv Move, results [][]engine.Line, opening *openings.O
 		// Material that was lost anyway is not this move's fault.
 		if lost := min(start, ideal) - settled(g.Positions[i+1], reply[0].PV, mover, 0); lost > 0 {
 			san := Readable(g.Positions[i+1], reply[:1], 1)[0].SAN[0]
-			return fmt.Sprintf("Loses %s after %s.", points(lost), san)
+			return fmt.Sprintf("Loses %s after %s.", points(lost), san), LosesMaterial
 		}
 	}
 	if won := ideal - start; won > 0 {
-		return fmt.Sprintf("Misses a chance to win %s.", points(won))
+		return fmt.Sprintf("Misses a chance to win %s.", points(won)), MissesMaterial
 	}
 	switch {
 	case winChance(best.Score) >= 0.7 && winChance(now) < 0.7:
-		return "Lets a clear advantage slip."
+		return "Lets a clear advantage slip.", Positional
 	case winChance(now) < 0.3 && winChance(best.Score) >= 0.3:
-		return "Hands over a clear advantage."
+		return "Hands over a clear advantage.", Positional
 	}
-	return "Gives the opponent an easier game."
+	return "Gives the opponent an easier game.", Positional
 }
 
 func points(n int) string {

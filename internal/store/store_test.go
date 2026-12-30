@@ -61,7 +61,7 @@ func TestGames(t *testing.T) {
 		want string
 	}{
 		{Filter{}, "321"}, {Filter{Result: "win"}, "1"}, {Filter{Result: "loss"}, "2"}, {Filter{Result: "draw"}, "3"},
-		{Filter{Color: "black", TimeClass: "blitz"}, "3"}, {Filter{Opponent: "bo"}, "32"}, {Filter{Reviewed: "yes"}, ""},
+		{Filter{Color: "black", TimeClass: "blitz"}, "3"}, {Filter{Opponent: "bo"}, "32"}, {Filter{Reviewed: "yes"}, ""}, {Filter{Since: 2}, "32"},
 	} {
 		if got := list(c.f); got != c.want {
 			t.Errorf("%+v: got %q, want %q", c.f, got, c.want)
@@ -73,6 +73,16 @@ func TestGames(t *testing.T) {
 	}
 	if got := list(Filter{Reviewed: "yes"}); got != "3" {
 		t.Errorf("reviewed: %q", got)
+	}
+	results, err := s.Results(ctx, Filter{Username: "me"})
+	if err != nil || len(results) != 3 {
+		t.Fatal(results, err)
+	}
+	if r := results[0]; r.Points != 0.5 || r.White || r.Opponent != "Bob" || r.ReviewedAt == 0 {
+		t.Errorf("draw as Black: %+v", r)
+	}
+	if r := results[2]; r.Points != 1 || !r.White || r.Opponent != "Ann" || r.ReviewedAt != 0 {
+		t.Errorf("win as White: %+v", r)
 	}
 	g, err := s.Game(ctx, games[0].ID)
 	if err != nil || g.White.Accuracy == nil || *g.White.Accuracy != 80 || g.Review == nil || g.PGN == "" {
