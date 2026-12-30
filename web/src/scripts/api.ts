@@ -23,11 +23,12 @@ export interface Game {
   white: Player; black: Player; outcome: '1-0' | '0-1' | '1/2-1/2'; reason: string; opening: string;
   pgn?: string; review?: Review;
 }
-export interface Job { gameId: number; state: 'queued' | 'running' | 'failed'; done: number; total: number; error?: string }
+export interface Job { gameId: number; state: 'queued' | 'running' | 'failed'; done: number; total: number; error?: string; auto: boolean }
 export interface State {
   username: string;
   sync: { running: boolean; done: number; total: number; added: number; error?: string; at?: number };
   jobs: Job[];
+  auto: { on: boolean; left: number; busy: boolean };
   engineError: string;
 }
 
@@ -46,6 +47,14 @@ export interface Report {
   moves: number; slips: number; winning: Conversion; losing: Conversion; minGames: number; openings: Opening[];
   phase: Group[]; clock: Group[]; situation: Group[]; piece: Group[];
   causes: { key: string; count: number }[]; worst: Moment[];
+}
+
+/** What the background reviews are up to, or '' when there is nothing to say. */
+export function autoStatus({ auto, engineError }: State): string {
+  if (engineError || !auto.left) return '';
+  const games = `${auto.left.toLocaleString()} ${auto.left === 1 ? 'game' : 'games'}`;
+  if (!auto.on) return `Automatic reviews are off. ${games} not reviewed.`;
+  return auto.busy ? `${games} left to review. Waiting until the computer is less busy.` : `Reviewing in the background, ${games} to go.`;
 }
 
 /** What went wrong in a slip, as the server names it. */

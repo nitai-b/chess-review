@@ -24,6 +24,7 @@ type Syncer struct {
 	ctx   context.Context
 	api   *chesscom.Client
 	store *store.Store
+	done  func() // called after each sync
 
 	mu     sync.Mutex
 	run    int // identifies the current sync; older ones may not report
@@ -70,7 +71,26 @@ func (s *Syncer) Start(username string) {
 				log.Printf("sync: %v", err)
 			}
 		})
+		s.done()
 	}()
+}
+
+// Repeat syncs the current player now and then again at every interval.
+func (s *Syncer) Repeat(every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if user, err := s.store.Username(s.ctx); err != nil {
+			log.Printf("sync: %v", err)
+		} else if user != "" {
+			s.Start(user)
+		}
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 func (s *Syncer) sync(ctx context.Context, username string, report func(func(*SyncStatus))) error {

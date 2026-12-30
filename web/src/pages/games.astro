@@ -1,0 +1,118 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Chess review" current="games">
+  <main>
+    <header>
+      <div>
+        <h1 id="heading">Chess review</h1>
+        <p id="sync" class="muted" role="status"></p>
+        <p id="auto" class="muted" hidden><span id="auto-text"></span> <button id="auto-toggle" class="link"></button></p>
+      </div>
+      <div class="actions" id="actions" hidden>
+        <button id="refresh">Check for new games</button>
+        <button id="change">Change player</button>
+      </div>
+    </header>
+
+    <p id="engine-error" class="error notice panel" hidden></p>
+
+    <form id="user-form" class="panel" hidden>
+      <label for="username">Your chess.com username</label>
+      <div class="row">
+        <input id="username" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="50" />
+        <button class="primary">Import games</button>
+      </div>
+      <p id="user-error" class="error" role="alert"></p>
+      <p class="muted">Finished games are public, so no password is needed. They are stored on this computer.</p>
+    </form>
+
+    <section id="library" hidden>
+      <form id="filters">
+        <select name="time" aria-label="Time control">
+          <option value="">All time controls</option>
+          <option value="bullet">Bullet</option><option value="blitz">Blitz</option>
+          <option value="rapid">Rapid</option><option value="daily">Daily</option>
+        </select>
+        <select name="result" aria-label="Result">
+          <option value="">All results</option>
+          <option value="win">Wins</option><option value="loss">Losses</option><option value="draw">Draws</option>
+        </select>
+        <select name="color" aria-label="Color">
+          <option value="">Both colors</option>
+          <option value="white">As White</option><option value="black">As Black</option>
+        </select>
+        <select name="reviewed" aria-label="Review status">
+          <option value="">Reviewed or not</option>
+          <option value="yes">Reviewed</option><option value="no">Not reviewed</option>
+        </select>
+        <input name="opponent" type="search" placeholder="Opponent" aria-label="Opponent" />
+        <button type="button" id="bulk">Review the latest 10</button>
+      </form>
+      <p id="list-error" class="error" role="alert"></p>
+      <ol id="games" class="panel"></ol>
+      <p id="empty" class="panel notice muted" hidden></p>
+      <nav aria-label="Pages">
+        <button id="prev">Newer</button>
+        <span id="page" class="muted">Loading games…</span>
+        <button id="next">Older</button>
+      </nav>
+    </section>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/library';
+</script>
+
+<style is:global>
+  main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+  .actions, .row, #filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .notice { padding: 1rem; margin-bottom: 1rem; }
+  #user-form { padding: 1.25rem; max-width: 32rem; display: grid; gap: 0.625rem; margin-bottom: 1.25rem; }
+  #user-form label { font-weight: 600; }
+  #user-form input { flex: 1; min-width: 10rem; }
+  #user-error:empty, #list-error:empty { display: none; }
+  #filters { margin-bottom: 0.75rem; }
+  #filters input { flex: 1 1 8rem; min-width: 0; }
+  #games { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+  #games:empty { display: none; }
+  .game {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(10rem, 1.1fr) minmax(8rem, 1.4fr) 6.5rem 7rem;
+    grid-template-areas: 'result opponent opening when review';
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: 0.625rem 1rem;
+    border-top: 1px solid var(--line);
+    position: relative;
+  }
+  .game:first-child { border-top: 0; }
+  .game:hover { background: var(--sunken); }
+  .game a { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+  .game a::after { content: ''; position: absolute; inset: 0; }
+  .game a:focus-visible { outline: none; }
+  .game:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .result { grid-area: result; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+  .piece { width: 0.875rem; height: 0.875rem; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+  .piece.white { background: #fff; }
+  .piece.black { background: #1b222a; }
+  .opponent { grid-area: opponent; min-width: 0; }
+  .opening { grid-area: opening; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .when { grid-area: when; font-size: 0.875rem; line-height: 1.3; }
+  .review { grid-area: review; justify-self: end; text-align: right; position: relative; z-index: 1; font-size: 0.875rem; }
+  .review strong { font-size: 1.0625rem; }
+  .review progress { width: 6rem; }
+  .review.done { pointer-events: none; }
+  #library nav { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
+  @media (max-width: 46rem) {
+    .game {
+      grid-template-columns: 4.25rem minmax(0, 1fr) auto;
+      grid-template-areas: 'result opponent review' 'when opening review';
+    }
+    .when > :first-child { display: none; }
+    #filters select, #filters button { flex: 1 1 40%; min-width: 0; }
+    #filters input { flex-basis: 100%; }
+  }
+</style>

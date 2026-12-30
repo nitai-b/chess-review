@@ -49,8 +49,11 @@ func run(addr, dir, enginePath string, workers int) error {
 		srv.engineError = "Stockfish was not found. Run `make engine`, then restart chess-review."
 		log.Print(srv.engineError)
 	}
-	srv.syncer = &Syncer{ctx: ctx, api: srv.api, store: db}
-	srv.reviewer = NewReviewer(db, path, workers)
+	srv.reviewer, err = NewReviewer(ctx, db, path, workers)
+	if err != nil {
+		return err
+	}
+	srv.syncer = &Syncer{ctx: ctx, api: srv.api, store: db, done: srv.reviewer.Wake}
 	srv.explorer = NewExplorer(path)
 	defer srv.explorer.Close()
 
@@ -58,13 +61,7 @@ func run(addr, dir, enginePath string, workers int) error {
 	go func() { defer close(reviewerDone); srv.reviewer.Run(ctx) }()
 	defer func() { stop(); <-reviewerDone }()
 
-	user, err := db.Username(ctx)
-	if err != nil {
-		return err
-	}
-	if user != "" {
-		srv.syncer.Start(user)
-	}
+	go srv.syncer.Repeat(15 * time.Minute)
 
 	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {

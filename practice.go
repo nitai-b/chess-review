@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/corentings/chess/v2"
 
+	"github.com/nitai-b/chess-review/internal/patterns"
 	"github.com/nitai-b/chess-review/internal/practice"
 	"github.com/nitai-b/chess-review/internal/review"
 	"github.com/nitai-b/chess-review/internal/store"
@@ -33,19 +35,40 @@ type puzzle struct {
 	Attempts int    `json:"attempts"`
 }
 
-func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+// mistakes lists the positions to practise, newest game first.
+func mistakes(results []store.Result, digests map[int64]*patterns.Digest, theme review.Cause) []practice.Item {
+	var items []practice.Item
+	for _, g := range results {
+		d := digests[g.ID]
+		if d == nil {
+			continue
+		}
+		for _, slip := range d.Slips() {
+			if theme == "" || theme == slip.Cause {
+				items = append(items, practice.Item{Key: practice.Key{GameID: g.ID, Ply: slip.Ply}, Loss: slip.Loss})
+			}
+		}
+	}
+	return items
+}
+
+// history loads the player's games with the digests of the reviewed ones.
+func (s *Server) history(ctx context.Context) ([]store.Result, map[int64]*patterns.Digest, error) {
 	user, err := s.store.Username(ctx)
 	if err != nil {
-		fail(w, err)
-		return
+		return nil, nil, err
 	}
-	results, err := s.store.Results(ctx, store.Filter{Username: user, Reviewed: "yes"})
+	results, err := s.store.Results(ctx, store.Filter{Username: user})
 	if err != nil {
-		fail(w, err)
-		return
+		return nil, nil, err
 	}
 	digests, err := s.digests.For(ctx, s.store, results)
+	return results, digests, err
+}
+
+func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	results, digests, err := s.history(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			fail(w, err)
@@ -59,17 +82,7 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := r.URL.Query()
-	theme := review.Cause(q.Get("theme"))
-	var items []practice.Item
-	byID := map[int64]store.Result{}
-	for _, g := range results {
-		byID[g.ID] = g
-		for _, slip := range digests[g.ID].Slips() {
-			if theme == "" || theme == slip.Cause {
-				items = append(items, practice.Item{Key: practice.Key{GameID: g.ID, Ply: slip.Ply}, Loss: slip.Loss})
-			}
-		}
-	}
+	items := mistakes(results, digests, review.Cause(q.Get("theme")))
 	var skip practice.Key
 	skip.GameID, _ = strconv.ParseInt(q.Get("skipGame"), 10, 64)
 	skip.Ply, _ = strconv.Atoi(q.Get("skipPly"))
@@ -84,7 +97,8 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	g, m := byID[item.GameID], rev.Moves[item.Ply-1]
+	g := results[slices.IndexFunc(results, func(g store.Result) bool { return g.ID == item.GameID })]
+	m := rev.Moves[item.Ply-1]
 	p := puzzle{
 		GameID: item.GameID, Ply: item.Ply, FEN: rev.Positions[item.Ply-1].FEN, Color: m.Color, Number: m.Number, Played: m.SAN,
 		Opponent: g.Opponent, EndTime: g.EndTime, Streak: seen[item.Key].Streak, Attempts: seen[item.Key].Attempts,

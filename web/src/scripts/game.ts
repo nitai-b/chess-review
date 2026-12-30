@@ -1,11 +1,10 @@
-import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
 import {
   $, api, classes, formatDate, formatReason, formatScore, formatTimeControl, h, isUser, mark, message,
   type Class, type Game, type Idea, type Line, type Move, type Position, type Review, type State,
 } from './api';
-import { createBoard, destinations, ideaView, playOut, squares, type Step } from './board';
+import { createBoard, destinations, ideaView, moveShapes, playOut, squares, type Step } from './board';
 import { createGraph } from './graph';
 
 const slips: Class[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -153,16 +152,7 @@ function render() {
   const last = branchAt ? branch[branchAt - 1] : steps[ply - 1];
 
   const move = branchAt ? undefined : review?.moves[ply - 1];
-  const shapes: DrawShape[] = [];
-  for (const [idea, brush] of [[move?.better, 'green'], [move?.threat, 'red']] as const) {
-    if (!idea) continue;
-    const [orig, dest] = squares(idea.uci);
-    shapes.push({ orig, dest, brush });
-  }
-  if (move) {
-    const color = getComputedStyle(document.documentElement).getPropertyValue(`--${move.class}`).trim();
-    shapes.push({ orig: squares(move.uci)[1], label: { text: classes[move.class].glyph, fill: color } });
-  }
+  const shapes = move ? moveShapes(move) : [];
   ground.set({
     fen, orientation, turnColor: turn, check: chess.inCheck(),
     lastMove: last ? squares(last.uci) : undefined,

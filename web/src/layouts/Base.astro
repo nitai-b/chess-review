@@ -1,7 +1,7 @@
 ---
 import '@fontsource-variable/archivo/wdth.css';
 import '../styles/global.css';
-interface Props { title: string; current?: 'games' | 'patterns' | 'practice'; wide?: boolean }
+interface Props { title: string; current?: 'home' | 'games' | 'patterns' | 'practice'; wide?: boolean }
 const { title, current, wide } = Astro.props;
 ---
 <!doctype html>
@@ -17,15 +17,21 @@ const { title, current, wide } = Astro.props;
         if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
       } catch {}
     </script>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'><path fill='%23dfe6ec' d='M0 0h2v2H0z'/><path fill='%232b5a8c' d='M1 0h1v1H1zM0 1h1v1H0z'/></svg>" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Chess review" />
+    <meta name="theme-color" content="#e8ecf0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#11161c" media="(prefers-color-scheme: dark)" />
     <title>{title}</title>
   </head>
   <body>
     <nav class:list={['site', { wide }]} aria-label="Main">
-      <a href="/" aria-current={current === 'games' ? 'page' : undefined}>Games</a>
+      <a href="/" aria-current={current === 'home' ? 'page' : undefined}>Home</a>
+      <a href="/games/" aria-current={current === 'games' ? 'page' : undefined}>Games</a>
       <a href="/patterns/" aria-current={current === 'patterns' ? 'page' : undefined}>Patterns</a>
       <a href="/practice/" aria-current={current === 'practice' ? 'page' : undefined}>Practice</a>
-      <button id="theme" type="button">Dark mode</button>
+      <button id="theme" type="button">Dark</button>
     </nav>
     <slot />
     <script>
