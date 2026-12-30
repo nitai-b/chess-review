@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/corentings/chess/v2"
@@ -34,10 +35,12 @@ type Server struct {
 	syncer      *Syncer
 	reviewer    *Reviewer
 	explorer    *Explorer
+	opponent    *Explorer // plays against you
 	digests     patterns.Cache
 	engineError string // set when no engine was found
 
 	ctx     context.Context // ends when the app stops
+	playing sync.Mutex      // one change to a match at a time
 	chats   chats
 	coaches func() []coach.Coach // who can answer questions
 	models  map[string]string    // model per coach, empty for its default
@@ -63,6 +66,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /mcp/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
 	mux.HandleFunc("POST /api/eval", s.eval)
 	mux.HandleFunc("GET /api/patterns", s.patterns)
+	mux.HandleFunc("GET /api/play", s.play)
+	mux.HandleFunc("POST /api/play", s.startMatch)
+	mux.HandleFunc("POST /api/play/{id}/move", s.playMove)
+	mux.HandleFunc("POST /api/play/{id}/resign", s.resign)
 	mux.HandleFunc("GET /api/practice", s.nextPractice)
 	mux.HandleFunc("POST /api/practice/{id}/{ply}", s.answerPractice)
 	static, err := fs.Sub(web.Dist, "dist")
@@ -208,7 +215,7 @@ func (s *Server) patterns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	f := store.Filter{Username: user, TimeClass: q.Get("time"), Color: q.Get("color"), Since: since(q)}
+	f := store.Filter{Username: user, TimeClass: q.Get("time"), Color: q.Get("color"), Since: since(q), Online: true}
 	results, err := s.store.Results(r.Context(), f)
 	if err != nil {
 		fail(w, err)
@@ -298,7 +305,7 @@ func (s *Server) eval(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]any{"lines": []review.Line{}})
 		return
 	}
-	lines, err := s.explorer.Analyse(r.Context(), pos.String(), 2)
+	lines, err := s.explorer.Analyse(r.Context(), pos.String(), presets["standard"], 2)
 	if errors.Is(err, context.Canceled) {
 		return // the browser moved on
 	}

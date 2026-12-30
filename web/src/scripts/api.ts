@@ -162,6 +162,7 @@ export function formatScore(s: Score, win?: number): string {
 }
 
 export function formatTimeControl(tc: string): string {
+  if (!tc) return 'No clock';
   if (tc.includes('/')) {
     const days = Number(tc.split('/')[1]) / 86400;
     return `${days} ${days === 1 ? 'day' : 'days'}`;

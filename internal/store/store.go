@@ -76,7 +76,19 @@ CREATE TABLE IF NOT EXISTS chat (
 	ply INTEGER NOT NULL, -- the position on the board
 	at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS chat_game ON chat (game_id);`
+CREATE INDEX IF NOT EXISTS chat_game ON chat (game_id);
+CREATE TABLE IF NOT EXISTS matches ( -- games against the computer
+	id INTEGER PRIMARY KEY,
+	started_at INTEGER NOT NULL,
+	white INTEGER NOT NULL, -- whether the player has White
+	level INTEGER NOT NULL,
+	warnings INTEGER NOT NULL,
+	moves TEXT NOT NULL, -- UCI
+	tries TEXT NOT NULL,
+	outcome TEXT NOT NULL,
+	reason TEXT NOT NULL,
+	game_id INTEGER REFERENCES games (id) -- set when it is over
+);`
 
 var ErrNotFound = errors.New("not found")
 
@@ -310,6 +322,7 @@ type Filter struct {
 	Result    string // win, loss or draw
 	Color     string // white or black
 	Opponent  string
+	Online    bool   // leave out games against the computer
 	Reviewed  string // yes or no
 	Since     int64  // earliest end time, or 0
 	Limit     int
@@ -326,6 +339,9 @@ func (f Filter) from() (string, []any) {
 	}
 	if f.TimeClass != "" {
 		add(`g.time_class = ?`, f.TimeClass)
+	}
+	if f.Online {
+		add(`g.time_class <> ?`, Computer)
 	}
 	switch f.Result {
 	case "draw":
@@ -404,6 +420,7 @@ type Result struct {
 	Opponent    string
 	Points      float64  // 1, 0.5 or 0
 	Opening     string   // chess.com's name
+	Computer    bool     // played here, against the computer
 	Accuracy    *float64 // nil without a review
 	ReviewedAt  int64
 }
@@ -419,7 +436,7 @@ func (s *Store) Count(ctx context.Context, f Filter) (n int, err error) {
 // Limit and Offset aside.
 func (s *Store) Results(ctx context.Context, f Filter) ([]Result, error) {
 	from, args := f.from()
-	rows, err := s.db.QueryContext(ctx, `SELECT g.id, g.end_time, g.time_control, g.white, g.black, g.outcome, g.opening,
+	rows, err := s.db.QueryContext(ctx, `SELECT g.id, g.end_time, g.time_control, g.time_class = '`+Computer+`', g.white, g.black, g.outcome, g.opening,
 		r.white_accuracy, r.black_accuracy, COALESCE(r.created_at, 0)`+from+` ORDER BY g.end_time DESC, g.id DESC`, args...)
 	if err != nil {
 		return nil, err
@@ -430,7 +447,7 @@ func (s *Store) Results(ctx context.Context, f Filter) ([]Result, error) {
 		var r Result
 		var white, black, outcome string
 		var whiteAcc, blackAcc *float64
-		if err := rows.Scan(&r.ID, &r.EndTime, &r.TimeControl, &white, &black, &outcome, &r.Opening, &whiteAcc, &blackAcc, &r.ReviewedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.EndTime, &r.TimeControl, &r.Computer, &white, &black, &outcome, &r.Opening, &whiteAcc, &blackAcc, &r.ReviewedAt); err != nil {
 			return nil, err
 		}
 		r.White = strings.EqualFold(white, f.Username)

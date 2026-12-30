@@ -57,8 +57,9 @@ func run(addr, dir, enginePath string, models map[string]string, workers int) er
 		return err
 	}
 	srv.syncer = &Syncer{ctx: ctx, api: srv.api, store: db, done: srv.reviewer.Wake}
-	srv.explorer = NewExplorer(path)
+	srv.explorer, srv.opponent = NewExplorer(path, false), NewExplorer(path, true)
 	defer srv.explorer.Close()
+	defer srv.opponent.Close()
 
 	reviewerDone := make(chan struct{})
 	go func() { defer close(reviewerDone); srv.reviewer.Run(ctx) }()

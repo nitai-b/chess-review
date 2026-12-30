@@ -26,8 +26,8 @@ type Digest struct {
 	best, low float64 // highest and lowest win chance the player had
 }
 
-// isSlip leaves out inaccuracies: everyone makes many, and they decide little.
-func isSlip(c review.Class) bool {
+// IsSlip leaves out inaccuracies: everyone makes many, and they decide little.
+func IsSlip(c review.Class) bool {
 	return c == review.Mistake || c == review.Miss || c == review.Blunder
 }
 
@@ -48,12 +48,20 @@ func (d *Digest) Slips() []Slip {
 	return out
 }
 
+// Plies is how many moves the game had, up to the player's last.
+func (d *Digest) Plies() int {
+	if len(d.moves) == 0 {
+		return 0
+	}
+	return d.moves[len(d.moves)-1].ply
+}
+
 func digest(r *review.Review, white bool, timeControl string) *Digest {
 	color, base := "black", baseTime(timeControl)
 	if white {
 		color = "white"
 	}
-	r.Explain(review.ColorOf(white), func(m review.Move) bool { return m.Color == color && isSlip(m.Class) })
+	r.Explain(review.ColorOf(white), func(m review.Move) bool { return m.Color == color && IsSlip(m.Class) })
 	d := &Digest{best: 0, low: 1}
 	left := base
 	for i, m := range r.Moves {
@@ -66,7 +74,7 @@ func digest(r *review.Review, white bool, timeControl string) *Digest {
 			win, after = 1-win, 1-after
 		}
 		d.best, d.low = max(d.best, win, after), min(d.low, win, after)
-		p := played{ply: i + 1, phase: phase(r.Positions[i].FEN, m.Number), situation: situation(win), piece: piece(m.SAN), slip: isSlip(m.Class), move: m}
+		p := played{ply: i + 1, phase: phase(r.Positions[i].FEN, m.Number), situation: situation(win), piece: piece(m.SAN), slip: IsSlip(m.Class), move: m}
 		if base > 0 && m.Clock != nil {
 			p.clock = clock(left / base)
 			left = *m.Clock

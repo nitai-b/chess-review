@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -56,8 +57,14 @@ You only help with this game and with chess in general.`
 // gameBrief describes a reviewed game for the coach.
 func gameBrief(g store.Game, you chess.Color) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n\nTHE GAME\nWhite: %s (%d). Black: %s (%d). Result: %s by %s. Time control: %s. Opening: %s.\n",
-		g.White.Name, g.White.Rating, g.Black.Name, g.Black.Rating, g.Outcome, g.Reason, g.TimeControl, g.Opening)
+	name := func(p store.Player) string {
+		if p.Rating == 0 { // the computer
+			return p.Name
+		}
+		return fmt.Sprintf("%s (%d)", p.Name, p.Rating)
+	}
+	fmt.Fprintf(&b, "\n\nTHE GAME\nWhite: %s. Black: %s. Result: %s by %s. Time control: %s. Opening: %s.\n",
+		name(g.White), name(g.Black), g.Outcome, g.Reason, cmp.Or(g.TimeControl, "none"), g.Opening)
 	if you != chess.NoColor {
 		fmt.Fprintf(&b, "You are coaching %s.\n", you.Name())
 	}
@@ -429,7 +436,7 @@ func (s *Server) analyse(ctx context.Context, g store.Game, args json.RawMessage
 	if s.engineError != "" {
 		return "", errors.New(s.engineError)
 	}
-	lines, err := s.explorer.Analyse(ctx, pos.String(), 2)
+	lines, err := s.explorer.Analyse(ctx, pos.String(), presets["standard"], 2)
 	if err != nil {
 		return "", err
 	}

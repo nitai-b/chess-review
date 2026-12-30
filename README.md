@@ -35,6 +35,7 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 - **Home** has your latest game, five practice puzzles a day, and whether you leave fewer pieces
   hanging than you used to.
 - On a phone, open the Tailscale address and use "Add to Home Screen" to get it as an app.
+- **Play** is a full game against Stockfish, with a warning when you are about to blunder; see below.
 - In a game, the coach walks you through the moments that mattered; "Show me" plays a line on the
   board. "Show engine details" adds the scores and engine lines.
 - **Ask about this game** is a chat with the coach, one per game. It needs
@@ -80,6 +81,21 @@ is opened, so older reviews improve along with the app.
 Accuracy uses Lichess's published formula. chess.com's is private, so the numbers differ: in ten
 test games they were usually within about 10 points, and up to 21 apart in games full of blunders.
 
+## Playing the computer
+
+There are six levels. Stockfish's own strength limit does not go down to beginners, so the app has it
+rate every legal move and then picks one at random, good moves more often. The second level, Casual, is
+tuned to slip as often as real players rated about 500 did in the same positions. The levels are not
+ratings, and the ones above Casual are only known to be stronger, not by how much.
+
+When your move gives up more than 20 points of win chance, the game stops and asks you to look again,
+every time, three times a game or never. It says why only if you ask, and there is no other undo. A
+missed chance is not pointed out, since that would tell you it is there; the review afterwards does.
+
+Finished games are reviewed like the others. Blunders become practice puzzles, also those you took back.
+These games are in the Games list, but not in Habits. There is no clock, a game carries on where you
+left it on any device, and one game can be going at a time.
+
 ## Questions about a game
 
 The chat can be answered by Claude or by ChatGPT. It runs the program you installed, as you, so
@@ -111,9 +127,9 @@ say plan sign-ins are for a person's own use, and services need API keys.
 
 - `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
   `internal/openings` book, `internal/patterns` habits across games,
-  `internal/practice` repeat schedule, `internal/coach` runs Claude Code or Codex, `internal/store` SQLite
+  `internal/practice` repeat schedule, `internal/play` rules and levels against the computer, `internal/coach` runs Claude Code or Codex, `internal/store` SQLite
 - `sync.go` imports, `jobs.go` reviews, `idle.go` CPU check; `server.go`, `home.go`,
-  `practice.go` and `chat.go` HTTP API
+  `practice.go`, `play.go` and `chat.go` HTTP API
 - `web/` Astro site, embedded into the binary
 
 ## License

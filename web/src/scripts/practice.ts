@@ -6,7 +6,7 @@ import { createBoard, destinations, ideaView, play, playOut, squares, stopPlayin
 
 interface Puzzle {
   gameId: number; ply: number; fen: string; lastMove?: string; color: 'white' | 'black'; number: number;
-  played: string; opponent: string; endTime: number; streak: number; attempts: number;
+  played: string; takenBack: boolean; opponent: string; endTime: number; streak: number; attempts: number;
 }
 interface Counts { due: number; fresh: number; learned: number; total: number }
 interface Verdict {
@@ -65,7 +65,7 @@ function ask() {
   show(p.fen, { last: p.lastMove, open: true });
   coach.replaceChildren(
     headline(`You're ${side(p)}. What's a better move than ${p.played}?`),
-    h('p', {}, `You played it against ${p.opponent} on ${formatDate(p.endTime)}. Move a piece to answer.`),
+    h('p', {}, `You ${p.takenBack ? 'nearly ' : ''}played it against ${p.opponent} on ${formatDate(p.endTime)}. Move a piece to answer.`),
     p.attempts ? h('p', { className: 'muted' }, p.streak ? `You've solved this ${p.streak === 1 ? 'once' : `${p.streak} times in a row`}.` : 'This one got you last time.') : '',
     buttons(button('Show the answer', () => answer(''))));
 }

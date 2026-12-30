@@ -78,7 +78,7 @@ function row(g: Game) {
   side.setAttribute('aria-label', white ? 'as White' : 'as Black');
   return h('li', { className: 'game' },
     h('div', { className: `result ${{ Won: 'won', Lost: 'lost', Draw: 'drew' }[result]}` }, result),
-    h('div', { className: 'opponent' }, side, h('span', {}, h('a', { href: `/game/?id=${g.id}` }, them.name), ' ', h('span', { className: 'muted' }, them.rating))),
+    h('div', { className: 'opponent' }, side, h('span', {}, h('a', { href: `/game/?id=${g.id}` }, them.name), ' ', h('span', { className: 'muted' }, them.rating || ''))),
     h('div', { className: 'opening muted', title: g.opening }, g.opening),
     h('div', { className: 'when muted' }, h('div', {}, formatDate(g.endTime)), h('div', {}, formatTimeControl(g.timeControl))),
     reviewCell(g, state.jobs.find((j) => j.gameId === g.id)));
