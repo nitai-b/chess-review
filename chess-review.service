@@ -1,0 +1,13 @@
+[Unit]
+Description=chess-review - chess.com game review
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/chess-review -addr 127.0.0.1:7071
+Restart=on-failure
+RestartSec=5
+# Reviews use most of the CPU; let everything else go first.
+Nice=15
+
+[Install]
+WantedBy=default.target
