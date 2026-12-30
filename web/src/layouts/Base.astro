@@ -1,0 +1,17 @@
+---
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/global.css';
+interface Props { title: string }
+const { title } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'><path fill='%23dfe6ec' d='M0 0h2v2H0z'/><path fill='%232b5a8c' d='M1 0h1v1H1zM0 1h1v1H0z'/></svg>" />
+    <title>{title}</title>
+  </head>
+  <body><slot /></body>
+</html>

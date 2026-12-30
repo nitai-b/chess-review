@@ -1,0 +1,4 @@
+/chess-review
+node_modules/
+web/dist/
+web/.astro/

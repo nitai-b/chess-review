@@ -1,0 +1,61 @@
+# chess-review
+
+Imports your chess.com games and reviews them with Stockfish: accuracy, a verdict on every
+move, the better move and why, and an evaluation graph. Go backend, Astro front end, one binary.
+
+chess.com's [public API](https://www.chess.com/news/view/published-data-api)
+gives out every finished game without a key. It does not give out its own game reviews, so
+the analysis is done here.
+
+## Run
+
+```bash
+make engine     # downloads Stockfish 19 into ~/.local/share/chess-review (hash checked)
+make build
+./chess-review  # http://127.0.0.1:7071
+```
+
+`make install` sets it up as a systemd user service instead. Options: `-addr`, `-data`,
+`-engine`, and `-workers` (engines to run in parallel, by default one less than the CPU count).
+
+Building needs Go and Node. For front-end work, keep the server running and use `make dev`.
+
+## Using it
+
+- Enter your username once. Later starts, and "Check for new games", only fetch new months.
+- In a game: arrow keys step, `N` jumps to the next slip, `F` flips the board. Drag a piece,
+  or click a move in an engine line, to try something else. Pawns promote to a queen there.
+- Quick, Standard and Deep search 150 thousand, 500 thousand and 2 million nodes per position.
+- Variants such as Chess960 are skipped. The review queue is lost on restart; reviews are not.
+
+## How moves are judged
+
+Engine scores become a win chance using Lichess's curve. A move is judged by how much it gave up:
+
+| Loss | Verdict |
+|---|---|
+| none, engine's first choice | Best |
+| up to 2 points | Excellent |
+| up to 5 | Good |
+| up to 10 | Inaccuracy |
+| up to 20 | Mistake |
+| more | Blunder |
+
+- **Brilliant**: offers at least two points of material, is best or nearly so, and was not needed
+  to win an already won game.
+- **Great**: the only good move, by at least 15 points, and not a simple capture.
+- **Miss**: the opponent had just slipped, and this move handed the chance back.
+- **Book**: the position is in the [lichess opening set](https://github.com/lichess-org/chess-openings) (CC0).
+
+Accuracy uses Lichess's published formula. chess.com's is private, so the numbers differ: in ten
+test games they were usually within about 10 points, and up to 21 apart in games full of blunders.
+
+## Layout
+
+- `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
+  `internal/openings` book, `internal/store` SQLite
+- `sync.go` imports, `jobs.go` review queue, `server.go` HTTP API
+- `web/` Astro site, embedded into the binary
+
+The board is [chessground](https://github.com/lichess-org/chessground), which is GPL-3.0. That
+does not matter for personal use, but giving the app to others means following that license.

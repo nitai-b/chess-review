@@ -1,0 +1,19 @@
+{
+  "name": "chess-review-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.2",
+    "@lichess-org/chessground": "^10.5.0",
+    "astro": "^7.5.5",
+    "chess.js": "^1.4.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^6.0.3"
+  }
+}

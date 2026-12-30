@@ -1,0 +1,225 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"github.com/corentings/chess/v2"
+
+	"github.com/nitai-b/chess-review/internal/chesscom"
+	"github.com/nitai-b/chess-review/internal/review"
+	"github.com/nitai-b/chess-review/internal/store"
+	"github.com/nitai-b/chess-review/web"
+)
+
+const pageSize = 50
+
+var validUsername = regexp.MustCompile(`^[A-Za-z0-9_-]{1,50}$`)
+
+type Server struct {
+	store       *store.Store
+	api         *chesscom.Client
+	syncer      *Syncer
+	reviewer    *Reviewer
+	explorer    *Explorer
+	engineError string // set when no engine was found
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/state", s.state)
+	mux.HandleFunc("PUT /api/user", s.setUser)
+	mux.HandleFunc("POST /api/sync", s.sync)
+	mux.HandleFunc("GET /api/games", s.games)
+	mux.HandleFunc("GET /api/games/{id}", s.game)
+	mux.HandleFunc("POST /api/games/{id}/review", s.review)
+	mux.HandleFunc("POST /api/eval", s.eval)
+	static, err := fs.Sub(web.Dist, "dist")
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET /", http.FileServerFS(static))
+	// Stops other websites you visit from driving this local server.
+	return http.NewCrossOriginProtection().Handler(mux)
+}
+
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	user, err := s.store.Username(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]any{
+		"username": user, "sync": s.syncer.Status(), "jobs": s.reviewer.Jobs(), "engineError": s.engineError,
+	})
+}
+
+func (s *Server) setUser(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Username string }
+	if !read(w, r, &in) {
+		return
+	}
+	if !validUsername.MatchString(in.Username) {
+		problem(w, http.StatusBadRequest, "That is not a valid chess.com username.")
+		return
+	}
+	name, err := s.api.Player(r.Context(), in.Username)
+	if errors.Is(err, chesscom.ErrNotFound) {
+		problem(w, http.StatusNotFound, "chess.com has no player called "+in.Username+".")
+		return
+	}
+	if err != nil {
+		problem(w, http.StatusBadGateway, "Could not reach chess.com: "+err.Error())
+		return
+	}
+	if err := s.store.SetUsername(r.Context(), name); err != nil {
+		fail(w, err)
+		return
+	}
+	s.syncer.Start(name)
+	reply(w, map[string]string{"username": name})
+}
+
+func (s *Server) sync(w http.ResponseWriter, r *http.Request) {
+	user, err := s.store.Username(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if user == "" {
+		problem(w, http.StatusConflict, "Set a username first.")
+		return
+	}
+	s.syncer.Start(user)
+	reply(w, s.syncer.Status())
+}
+
+func (s *Server) games(w http.ResponseWriter, r *http.Request) {
+	user, err := s.store.Username(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	page = max(page, 1)
+	games, total, err := s.store.Games(r.Context(), store.Filter{
+		Username: user, TimeClass: q.Get("time"), Result: q.Get("result"), Color: q.Get("color"),
+		Opponent: q.Get("opponent"), Reviewed: q.Get("reviewed"), Limit: pageSize, Offset: (page - 1) * pageSize,
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]any{"games": games, "total": total, "page": page, "pageSize": pageSize})
+}
+
+func (s *Server) load(w http.ResponseWriter, r *http.Request) (store.Game, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		problem(w, http.StatusBadRequest, "Bad game id.")
+		return store.Game{}, false
+	}
+	g, err := s.store.Game(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		problem(w, http.StatusNotFound, "There is no such game.")
+		return g, false
+	}
+	if err != nil {
+		fail(w, err)
+		return g, false
+	}
+	return g, true
+}
+
+func (s *Server) game(w http.ResponseWriter, r *http.Request) {
+	if g, ok := s.load(w, r); ok {
+		reply(w, g)
+	}
+}
+
+func (s *Server) review(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Preset string }
+	if !read(w, r, &in) {
+		return
+	}
+	nodes, ok := presets[in.Preset]
+	if !ok {
+		problem(w, http.StatusBadRequest, "Unknown preset.")
+		return
+	}
+	if s.engineError != "" {
+		problem(w, http.StatusServiceUnavailable, s.engineError)
+		return
+	}
+	g, ok := s.load(w, r)
+	if !ok {
+		return
+	}
+	s.reviewer.Add(g.ID, nodes)
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) eval(w http.ResponseWriter, r *http.Request) {
+	var in struct{ FEN string }
+	if !read(w, r, &in) {
+		return
+	}
+	// Parsing first also keeps anything but a position out of the engine.
+	opt, err := chess.FEN(in.FEN)
+	if err != nil {
+		problem(w, http.StatusBadRequest, "That is not a valid position.")
+		return
+	}
+	if s.engineError != "" {
+		problem(w, http.StatusServiceUnavailable, s.engineError)
+		return
+	}
+	pos := chess.NewGame(opt).Position()
+	if len(pos.ValidMoves()) == 0 {
+		reply(w, map[string]any{"lines": []review.Line{}})
+		return
+	}
+	lines, err := s.explorer.Analyse(r.Context(), pos.String(), 2)
+	if errors.Is(err, context.Canceled) {
+		return // the browser moved on
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]any{"lines": review.Readable(pos, lines, 10)})
+}
+
+func read(w http.ResponseWriter, r *http.Request, into any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(into); err != nil {
+		problem(w, http.StatusBadRequest, "Bad request body.")
+		return false
+	}
+	return true
+}
+
+func reply(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("write response: %v", err)
+	}
+}
+
+func problem(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func fail(w http.ResponseWriter, err error) {
+	log.Print(err)
+	problem(w, http.StatusInternalServerError, "Something went wrong: "+err.Error())
+}

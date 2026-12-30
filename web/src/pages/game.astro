@@ -1,0 +1,67 @@
+---
+import '@lichess-org/chessground/assets/chessground.base.css';
+import '@lichess-org/chessground/assets/chessground.brown.css';
+import '@lichess-org/chessground/assets/chessground.cburnett.css';
+import '../styles/game.css';
+import Base from '../layouts/Base.astro';
+---
+<Base title="Game review">
+  <main>
+    <header>
+      <a href="/" id="back">All games</a>
+      <h1 id="title">Loading…</h1>
+      <p id="subtitle" class="muted"></p>
+    </header>
+
+    <div id="layout" hidden>
+      <section class="play" aria-label="Board">
+        <div class="player" id="top"></div>
+        <div class="board-row">
+          <div id="evalbar" aria-hidden="true"><div id="evalfill"></div><span id="evaltext"></span></div>
+          <div class="board-box"><div id="board"></div></div>
+        </div>
+        <div class="player" id="bottom"></div>
+        <div class="controls">
+          <button id="first" aria-label="First position" title="Home">⏮</button>
+          <button id="previous" aria-label="Previous move" title="Left arrow">◀</button>
+          <button id="forward" aria-label="Next move" title="Right arrow">▶</button>
+          <button id="last" aria-label="Last position" title="End">⏭</button>
+          <button id="flip" title="F">Flip</button>
+          <button id="slip" title="N" hidden>Next slip</button>
+        </div>
+        <figure id="graph" class="panel" hidden>
+          <svg role="img" aria-label="White's chance of winning after each move"></svg>
+          <div id="tip" class="panel" hidden></div>
+        </figure>
+      </section>
+
+      <section class="notes" aria-label="Review">
+        <div id="start" class="panel pad" hidden>
+          <h2>This game has not been reviewed</h2>
+          <div class="row">
+            <select id="preset" aria-label="Review depth">
+              <option value="quick">Quick</option>
+              <option value="standard" selected>Standard</option>
+              <option value="deep">Deep</option>
+            </select>
+            <button id="review" class="primary">Review this game</button>
+          </div>
+          <p class="muted">Deep takes about four times as long as Standard.</p>
+          <p id="review-error" class="error" role="alert"></p>
+        </div>
+        <div id="working" class="panel pad" hidden>
+          <h2 id="working-text">Reviewing</h2>
+          <progress id="working-bar" aria-label="Review progress"></progress>
+        </div>
+        <div id="coach" class="panel pad" aria-live="polite"></div>
+        <div id="lines" class="panel" hidden></div>
+        <div id="moves" class="panel" tabindex="0" aria-label="Moves"></div>
+        <div id="summary" class="panel pad" hidden></div>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/game';
+</script>
