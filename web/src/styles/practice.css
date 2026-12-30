@@ -1,0 +1,8 @@
+#theme-filter { margin-top: 0.625rem; }
+#error:empty { display: none; }
+#done { max-width: 32rem; }
+#done p { margin-top: 0.375rem; }
+.play { max-width: max(20rem, calc(100vh - 13rem)); }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.875rem; }
+.right { color: light-dark(#2f7d3b, #7fd08b); }
+.wrong { color: var(--bad); }

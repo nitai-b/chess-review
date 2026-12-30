@@ -1,19 +1,17 @@
-import { Chessground } from '@lichess-org/chessground';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
 import {
   $, api, classes, formatDate, formatReason, formatScore, formatTimeControl, h, isUser, mark, message,
-  type Class, type Game, type Line, type Move, type Position, type Review, type State,
+  type Class, type Game, type Idea, type Line, type Move, type Position, type Review, type State,
 } from './api';
+import { createBoard, destinations, ideaView, playOut, squares, type Step } from './board';
 import { createGraph } from './graph';
 
 const slips: Class[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const quiet: Class[] = ['best', 'excellent', 'good', 'book', 'forced']; // no mark in the move list
 const params = new URLSearchParams(location.search);
 const id = Number(params.get('id'));
-
-interface Step { san: string; uci: string; fen: string }
 
 let game: Game;
 let username = '';
@@ -29,21 +27,12 @@ let branch: Step[] = [];
 let branchAt = 0; // how many of them are on the board
 let branchLines: Line[] | undefined;
 let branchError = '';
+let branchText = ''; // what an explained line shows
+let home = 0; // where "Back to the game" returns to
 let asking: AbortController | undefined;
 
-const ground = Chessground($('#board'), {
-  animation: { duration: 180 },
-  movable: { free: false, showDests: true, events: { after: (from, to) => tryMove(from, to) } },
-  premovable: { enabled: false },
-  drawable: { brushes: {
-    green: { key: 'g', color: '#2f7d3b', opacity: 1, lineWidth: 11 },
-    red: { key: 'r', color: '#882020', opacity: 1, lineWidth: 10 },
-    blue: { key: 'b', color: '#003088', opacity: 1, lineWidth: 10 },
-    yellow: { key: 'y', color: '#e68f00', opacity: 1, lineWidth: 10 },
-  } },
-});
+const ground = createBoard($('#board'), (from, to) => tryMove(from, to));
 
-const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [Key, Key];
 const numbered = (m: Move) => `${m.number}${m.color === 'white' ? '.' : '…'} ${m.san}`;
 const currentFen = () => (branchAt ? branch[branchAt - 1].fen : fens[ply]);
 
@@ -76,11 +65,12 @@ function leaveBranch() {
   branchAt = 0;
   branchLines = undefined;
   branchError = '';
+  branchText = '';
 }
 
 function step(by: 1 | -1) {
   if (!branch.length) return go(ply + by);
-  if (by < 0 && branchAt <= 1) return go(ply);
+  if (by < 0 && branchAt <= 1) return go(home);
   const next = Math.min(branch.length, branchAt + by);
   if (next === branchAt) return;
   branchAt = next;
@@ -92,6 +82,8 @@ function tryMove(from: Key, to: Key) {
   const m = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
   const known = branch[branchAt];
   if (!branchAt && steps[ply]?.uci === m.lan) return go(ply + 1); // that was the game move
+  if (!branchAt) home = ply;
+  if (known?.uci !== m.lan) branchText = '';
   if (known?.uci !== m.lan) branch = [...branch.slice(0, branchAt), { san: m.san, uci: m.lan, fen: chess.fen() }];
   branchAt++;
   showBranch();
@@ -99,13 +91,22 @@ function tryMove(from: Key, to: Key) {
 
 /** Puts the first `count` moves of an engine line on the board. */
 function playLine(line: Line, count: number) {
-  const chess = new Chess(currentFen());
-  const added = line.san.map((san) => {
-    const m = chess.move(san);
-    return { san: m.san, uci: m.lan, fen: chess.fen() };
-  });
-  branch = [...branch.slice(0, branchAt), ...added];
+  if (!branchAt) home = ply;
+  branchText = '';
+  branch = [...branch.slice(0, branchAt), ...playOut(currentFen(), line.san)];
   branchAt += count;
+  showBranch();
+}
+
+/** Shows an explained line, which starts at position `from`. */
+function showIdea(idea: Idea, from: number, count: number) {
+  const back = branchAt ? home : ply;
+  leaveBranch();
+  home = back;
+  ply = from;
+  branch = playOut(idea.fen, idea.san);
+  branchAt = count;
+  branchText = idea.text;
   showBranch();
 }
 
@@ -150,16 +151,13 @@ function render() {
   const chess = new Chess(fen);
   const turn = chess.turn() === 'w' ? 'white' : 'black';
   const last = branchAt ? branch[branchAt - 1] : steps[ply - 1];
-  const dests = new Map<Key, Key[]>();
-  for (const m of chess.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to]);
 
   const move = branchAt ? undefined : review?.moves[ply - 1];
-  const better = move && !['brilliant', 'great', 'best', 'book', 'forced'].includes(move.class)
-    ? review!.positions[ply - 1].lines[0] : undefined;
   const shapes: DrawShape[] = [];
-  if (better) {
-    const [orig, dest] = squares(better.uci);
-    shapes.push({ orig, dest, brush: 'green' });
+  for (const [idea, brush] of [[move?.better, 'green'], [move?.threat, 'red']] as const) {
+    if (!idea) continue;
+    const [orig, dest] = squares(idea.uci);
+    shapes.push({ orig, dest, brush });
   }
   if (move) {
     const color = getComputedStyle(document.documentElement).getPropertyValue(`--${move.class}`).trim();
@@ -168,13 +166,13 @@ function render() {
   ground.set({
     fen, orientation, turnColor: turn, check: chess.inCheck(),
     lastMove: last ? squares(last.uci) : undefined,
-    movable: { color: turn, dests },
+    movable: { color: turn, dests: destinations(chess) },
     drawable: { autoShapes: shapes },
   });
 
   renderEval(chess);
   renderPlayers();
-  renderCoach(move, better, chess);
+  renderCoach(move, chess);
   renderLines();
   renderMoves();
   moveGraph?.(ply);
@@ -237,16 +235,17 @@ function renderPlayers() {
   show($('#top'), orientation === 'white' ? 'black' : 'white');
 }
 
-function renderCoach(move: Move | undefined, better: Line | undefined, chess: Chess) {
+function renderCoach(move: Move | undefined, chess: Chess) {
   const coach = $('#coach');
   const e = evaluation(chess);
   const score = e && h('span', { className: 'eval' }, formatScore(e.score, e.win));
   if (branchAt) {
     coach.replaceChildren(
-      h('div', { className: 'headline' }, 'Trying a line', score ?? ''),
-      h('p', {}, branch.slice(0, branchAt).map((s) => s.san).join(' ')),
+      h('div', { className: 'headline' }, branchText ? 'Following a line' : 'Trying a line', score ?? ''),
+      branchText ? h('p', {}, branchText) : '',
+      h('p', { className: 'muted' }, branch.slice(0, branchAt).map((s) => s.san).join(' ')),
       branchError ? h('p', { className: 'error' }, branchError) : '',
-      h('button', { onclick: () => go(ply) }, 'Back to the game'));
+      h('button', { onclick: () => go(home) }, 'Back to the game'));
     return;
   }
   if (!review) {
@@ -262,7 +261,8 @@ function renderCoach(move: Move | undefined, better: Line | undefined, chess: Ch
   coach.replaceChildren(
     h('div', { className: 'headline' }, mark(move.class), h('span', {}, `${numbered(move)} ${classes[move.class].phrase}`), score ?? ''),
     h('p', {}, move.note),
-    better ? h('p', {}, slips.includes(move.class) ? 'Best was ' : 'The engine prefers ', h('strong', {}, better.san[0]), ` (${formatScore(better.score)}).`) : '',
+    move.threat ? ideaView('What happens next', move.threat, 'red', (n) => showIdea(move.threat!, ply, n)) : '',
+    move.better ? ideaView(slips.includes(move.class) ? 'Better was' : 'Slightly better', move.better, 'green', (n) => showIdea(move.better!, ply - 1, n)) : '',
     move.spent !== undefined ? h('p', { className: 'muted' }, `${move.spent < 10 ? move.spent.toFixed(1) : Math.round(move.spent)} seconds spent`) : '');
 }
 

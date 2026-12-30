@@ -31,11 +31,29 @@ func isSlip(c review.Class) bool {
 	return c == review.Mistake || c == review.Miss || c == review.Blunder
 }
 
+// Slip is one of the player's mistakes. Ply is the position after it.
+type Slip struct {
+	Ply   int
+	Cause review.Cause
+	Loss  float64
+}
+
+func (d *Digest) Slips() []Slip {
+	var out []Slip
+	for _, m := range d.moves {
+		if m.slip {
+			out = append(out, Slip{m.ply, m.move.Cause, m.move.Loss})
+		}
+	}
+	return out
+}
+
 func digest(r *review.Review, white bool, timeControl string) *Digest {
 	color, base := "black", baseTime(timeControl)
 	if white {
 		color = "white"
 	}
+	r.Explain(func(m review.Move) bool { return m.Color == color && isSlip(m.Class) })
 	d := &Digest{best: 0, low: 1}
 	left := base
 	for i, m := range r.Moves {

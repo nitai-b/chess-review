@@ -110,7 +110,7 @@ func TestRun(t *testing.T) {
 	}
 
 	r := run("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0")
-	if m := r.Moves[5]; m.Class != Blunder || m.Note != "Allows mate in 1." || m.Cause != AllowsMate {
+	if m := r.Moves[5]; m.Class != Blunder || m.Note != "Allows Qxf7#." || m.Cause != AllowsMate {
 		t.Errorf("3...Nf6: %+v", m)
 	}
 	if last := r.Positions[7]; last.Win != 1 {

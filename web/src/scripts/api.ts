@@ -7,8 +7,11 @@ export interface Line { score: Score; depth: number; uci: string; san: string[] 
 export interface Position { fen: string; score: Score; win: number; lines: Line[] }
 export interface Move {
   san: string; uci: string; color: 'white' | 'black'; number: number; class: Class;
-  loss: number; accuracy: number; note: string; clock?: number; spent?: number;
+  loss: number; accuracy: number; clock?: number; spent?: number;
+  note: string; cause?: string; threat?: Idea; better?: Idea;
 }
+/** A line worth seeing, from the position `fen`. */
+export interface Idea { text: string; fen: string; san: string[]; uci: string }
 export interface Side { accuracy: number; counts: Partial<Record<Class, number>> }
 export interface Review {
   engine: string; nodes: number; opening: { eco: string; name: string } | null;
@@ -44,6 +47,13 @@ export interface Report {
   phase: Group[]; clock: Group[]; situation: Group[]; piece: Group[];
   causes: { key: string; count: number }[]; worst: Moment[];
 }
+
+/** What went wrong in a slip, as the server names it. */
+export const causes: Record<string, string> = {
+  'hangs-piece': 'Left a piece hanging', 'loses-material': 'Lost material', 'misses-material': 'Missed material',
+  'allows-tactic': 'Allowed a tactic', 'misses-tactic': 'Missed a tactic', 'allows-mate': 'Allowed mate',
+  'misses-mate': 'Missed mate', positional: 'Weaker position',
+};
 
 /** Glyph and wording for each verdict, best first. */
 export const classes: Record<Class, { glyph: string; label: string; phrase: string }> = {
