@@ -77,6 +77,14 @@ func TestChat(t *testing.T) {
 			t.Errorf("%s: %d %s", bad, code, body)
 		}
 	}
+	if _, body := call("GET", "/api/chats", ""); !strings.Contains(body, `"count":1`) {
+		t.Error(body)
+	}
+	call("DELETE", "/api/chats", "")
+	if _, body := call("GET", "/api/chats", ""); !strings.Contains(body, `"count":0`) {
+		t.Error(body)
+	}
+	call("POST", "/api/games/1/chat", `{"text":"again"}`)
 	call("DELETE", "/api/games/1/chat", "")
 	if m, _ := db.Chat(context.Background(), 1); len(m) != 0 {
 		t.Errorf("not cleared: %v", m)

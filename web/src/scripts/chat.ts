@@ -64,7 +64,7 @@ export function createChat(id: number, board: Board) {
   function waiting(on: boolean) {
     busy = on;
     send.disabled = on;
-    $('#chat-clear').textContent = on ? 'Stop and clear' : 'Clear';
+    $('#chat-clear').textContent = on ? 'Stop and delete' : 'Delete chat';
     $('#chat-clear').hidden = !on && !list.children.length;
     suggest(about);
   }
@@ -163,6 +163,7 @@ export function createChat(id: number, board: Board) {
     form.requestSubmit();
   });
   $('#chat-clear').addEventListener('click', async () => {
+    if (!busy && !confirm('Delete this chat? This cannot be undone.')) return;
     stopped = busy;
     try {
       await api(path, { method: 'DELETE' });

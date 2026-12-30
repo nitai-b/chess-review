@@ -178,6 +178,30 @@ func (s *Server) clearChat(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]bool{"ok": true})
 }
 
+func (s *Server) chatCount(w http.ResponseWriter, r *http.Request) {
+	n, err := s.store.ChatCount(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]int{"count": n})
+}
+
+// clearChats forgets every conversation, those still being written included.
+func (s *Server) clearChats(w http.ResponseWriter, r *http.Request) {
+	s.chats.mu.Lock()
+	defer s.chats.mu.Unlock()
+	for id, q := range s.chats.pending {
+		q.cancel()
+		delete(s.chats.pending, id)
+	}
+	if err := s.store.ClearChats(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]int{"count": 0})
+}
+
 // ask answers a question as a stream of JSON lines. It carries on when the
 // browser goes away, as phones do, so that the answer is there later.
 func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
