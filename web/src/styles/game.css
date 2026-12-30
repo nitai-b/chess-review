@@ -16,21 +16,6 @@ header { margin-bottom: 1rem; }
 .piece.black { background: #1b222a; }
 
 .board-row { display: flex; gap: 0.5rem; }
-.board-box { flex: 1; aspect-ratio: 1; min-width: 0; position: relative; }
-#board { position: absolute; inset: 0; }
-cg-board {
-  background: conic-gradient(#7d96ad 25%, #e3e9ee 0 50%, #7d96ad 0 75%, #e3e9ee 0) 0 0 / 25% 25%;
-  border-radius: 4px;
-}
-cg-board square.last-move { background-color: rgb(235 200 70 / 0.5); }
-.cg-wrap coords { font: 650 0.6875rem 'Archivo Variable', sans-serif; opacity: 1; line-height: 1.3; }
-.cg-wrap coords.ranks { left: 3px; top: 1px; }
-.cg-wrap coords.files { left: -3px; bottom: 0; height: auto; text-align: right; text-transform: none; }
-.cg-wrap coords coord { flex: 1 1 0; }
-.cg-wrap coords.ranks coord { transform: none; }
-.cg-wrap.orientation-white coords coord:nth-child(odd), .cg-wrap.orientation-black coords coord:nth-child(even) { color: #fff; }
-.cg-wrap.orientation-white coords coord:nth-child(even), .cg-wrap.orientation-black coords coord:nth-child(odd) { color: #4a6179; }
-
 #evalbar { width: var(--bar); flex: none; position: relative; background: #333e49; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
 #evalfill { position: absolute; inset: auto 0 0 0; height: 50%; background: #fff; transition: height 0.25s; }
 #evalbar.flipped #evalfill { inset: 0 0 auto 0; }

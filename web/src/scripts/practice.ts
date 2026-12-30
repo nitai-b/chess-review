@@ -149,5 +149,5 @@ filter.addEventListener('change', () => {
 });
 
 const state = await api<State>('/state').catch((e) => { error.textContent = message(e); return undefined; });
-if (state && !state.username) location.replace('/');
+if (state && !state.username) location.replace('/games/');
 else if (state) next();

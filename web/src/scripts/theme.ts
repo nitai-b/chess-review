@@ -8,7 +8,9 @@ const systemTheme = () => (system.matches ? 'dark' : 'light');
 const current = () => root.dataset.theme ?? systemTheme();
 
 function label() {
-  button.textContent = current() === 'dark' ? 'Light mode' : 'Dark mode';
+  const other = current() === 'dark' ? 'Light' : 'Dark';
+  button.textContent = other;
+  button.setAttribute('aria-label', `${other} mode`);
 }
 
 function apply(theme: string | undefined) {

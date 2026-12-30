@@ -1,7 +1,8 @@
 import { Chessground } from '@lichess-org/chessground';
+import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess } from 'chess.js';
-import { h, type Idea } from './api';
+import { classes, h, type Idea, type Move } from './api';
 
 export interface Step { san: string; uci: string; fen: string }
 
@@ -19,6 +20,19 @@ export function createBoard(el: HTMLElement, onMove: (from: Key, to: Key) => voi
       yellow: { key: 'y', color: '#e68f00', opacity: 1, lineWidth: 10 },
     } },
   });
+}
+
+/** Marks a move with its verdict, the better move and how it is punished. */
+export function moveShapes(m: Move): DrawShape[] {
+  const shapes: DrawShape[] = [];
+  for (const [idea, brush] of [[m.better, 'green'], [m.threat, 'red']] as const) {
+    if (!idea) continue;
+    const [orig, dest] = squares(idea.uci);
+    shapes.push({ orig, dest, brush });
+  }
+  const color = getComputedStyle(document.documentElement).getPropertyValue(`--${m.class}`).trim();
+  shapes.push({ orig: squares(m.uci)[1], label: { text: classes[m.class].glyph, fill: color } });
+  return shapes;
 }
 
 /** Legal moves in the form the board wants. */

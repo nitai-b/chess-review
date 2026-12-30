@@ -1,4 +1,4 @@
-import { $, api, formatDate, formatTimeControl, h, isUser, message, type Game, type Job, type State } from './api';
+import { $, api, autoStatus, formatDate, formatTimeControl, h, isUser, message, type Game, type Job, type State } from './api';
 
 const filters = $<HTMLFormElement>('#filters');
 const list = $<HTMLOListElement>('#games');
@@ -30,6 +30,12 @@ function showState() {
   if (el.textContent !== text) el.textContent = text;
   el.classList.toggle('error', !!sync.error);
   $<HTMLButtonElement>('#refresh').disabled = sync.running;
+
+  const auto = autoStatus(state);
+  $('#auto').hidden = !username || !auto;
+  $('#auto-text').textContent = auto;
+  $('#auto-toggle').textContent = state.auto.on ? 'Turn off' : 'Turn on';
+  $('#bulk').hidden = state.auto.on; // they come first by themselves
 }
 
 function reviewCell(g: Game, job: Job | undefined) {
@@ -103,7 +109,7 @@ async function poll() {
     state = await api<State>('/state');
     showState();
     const finished = before?.jobs.some((j) => j.state !== 'failed' && !state.jobs.some((k) => k.gameId === j.gameId));
-    const imported = before && (before.sync.added !== state.sync.added || before.sync.running !== state.sync.running);
+    const imported = before && (before.sync.added !== state.sync.added || before.sync.running !== state.sync.running || before.sync.at !== state.sync.at);
     if (state.username && (!before || finished || imported || before.username !== state.username)) await loadGames();
     else showGames();
   } catch (e) {
@@ -147,6 +153,14 @@ $('#change').addEventListener('click', () => {
   changing = !changing;
   showState();
   if (changing) $('#username').focus();
+});
+$('#auto-toggle').addEventListener('click', async () => {
+  try {
+    await api('/auto', { method: 'PUT', body: { on: !state.auto.on } });
+  } catch (e) {
+    listError.textContent = message(e);
+  }
+  await poll();
 });
 $('#refresh').addEventListener('click', async () => {
   try {

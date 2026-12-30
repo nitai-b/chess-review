@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/corentings/chess/v2"
@@ -39,6 +40,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("PUT /api/user", s.setUser)
+	mux.HandleFunc("PUT /api/auto", s.setAuto)
+	mux.HandleFunc("GET /api/home", s.home)
 	mux.HandleFunc("POST /api/sync", s.sync)
 	mux.HandleFunc("GET /api/games", s.games)
 	mux.HandleFunc("GET /api/games/{id}", s.game)
@@ -51,7 +54,15 @@ func (s *Server) Handler() http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	mux.Handle("GET /", http.FileServerFS(static))
+	files := http.FileServerFS(static)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		// Astro puts a hash in the names under _astro, so those never change.
+		w.Header().Set("Cache-Control", "no-cache")
+		if strings.HasPrefix(r.URL.Path, "/_astro/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		files.ServeHTTP(w, r)
+	})
 	// Stops other websites you visit from driving this local server.
 	return http.NewCrossOriginProtection().Handler(mux)
 }
@@ -62,9 +73,33 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	on, err := s.store.Auto(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	left, err := s.store.Count(r.Context(), store.Filter{Username: user, Reviewed: "no"})
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	reply(w, map[string]any{
 		"username": user, "sync": s.syncer.Status(), "jobs": s.reviewer.Jobs(), "engineError": s.engineError,
+		"auto": map[string]any{"on": on, "left": left, "busy": s.reviewer.Busy()},
 	})
+}
+
+func (s *Server) setAuto(w http.ResponseWriter, r *http.Request) {
+	var in struct{ On bool }
+	if !read(w, r, &in) {
+		return
+	}
+	if err := s.store.SetAuto(r.Context(), in.On); err != nil {
+		fail(w, err)
+		return
+	}
+	s.reviewer.Wake()
+	reply(w, map[string]bool{"on": in.On})
 }
 
 func (s *Server) setUser(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +240,10 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.reviewer.Add(g.ID, nodes)
+	if err := s.reviewer.Add(r.Context(), g.ID, nodes); err != nil {
+		fail(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusAccepted)
 }
 

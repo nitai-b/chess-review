@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS reviews (
 	opening TEXT NOT NULL,
 	body TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS queue (
+	game_id INTEGER PRIMARY KEY REFERENCES games (id),
+	nodes INTEGER NOT NULL,
+	added_at INTEGER NOT NULL -- nanoseconds
+);
 CREATE TABLE IF NOT EXISTS practice (
 	game_id INTEGER NOT NULL REFERENCES games (id),
 	ply INTEGER NOT NULL,
@@ -77,18 +82,71 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-func (s *Store) Username(ctx context.Context) (string, error) {
-	var u string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'username'`).Scan(&u)
+// setting returns a stored setting, or "" if it was never set.
+func (s *Store) setting(ctx context.Context, key string) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	return u, err
+	return v, err
 }
 
-func (s *Store) SetUsername(ctx context.Context, u string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO settings VALUES ('username', ?)
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, u)
+func (s *Store) set(ctx context.Context, key, value string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO settings VALUES (?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
+func (s *Store) Username(ctx context.Context) (string, error) { return s.setting(ctx, "username") }
+
+func (s *Store) SetUsername(ctx context.Context, u string) error { return s.set(ctx, "username", u) }
+
+// Auto reports whether games are reviewed without being asked for, which is
+// the default.
+func (s *Store) Auto(ctx context.Context) (bool, error) {
+	v, err := s.setting(ctx, "auto")
+	return v != "off", err
+}
+
+func (s *Store) SetAuto(ctx context.Context, on bool) error {
+	v := "off"
+	if on {
+		v = "on"
+	}
+	return s.set(ctx, "auto", v)
+}
+
+// Queued is a review someone asked for that is not finished yet.
+type Queued struct {
+	GameID int64
+	Nodes  int
+}
+
+func (s *Store) Queue(ctx context.Context) ([]Queued, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT game_id, nodes FROM queue ORDER BY added_at, game_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Queued
+	for rows.Next() {
+		var q Queued
+		if err := rows.Scan(&q.GameID, &q.Nodes); err != nil {
+			return nil, err
+		}
+		out = append(out, q)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Enqueue(ctx context.Context, q Queued) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO queue VALUES (?, ?, ?)`, q.GameID, q.Nodes, time.Now().UnixNano())
+	return err
+}
+
+func (s *Store) Dequeue(ctx context.Context, gameID int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM queue WHERE game_id = ?`, gameID)
 	return err
 }
 
@@ -308,6 +366,13 @@ type Result struct {
 	Opening     string   // chess.com's name
 	Accuracy    *float64 // nil without a review
 	ReviewedAt  int64
+}
+
+// Count is the number of games that match the filter.
+func (s *Store) Count(ctx context.Context, f Filter) (n int, err error) {
+	from, args := f.from()
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+from, args...).Scan(&n)
+	return n, err
 }
 
 // Results returns every game that matches the filter, newest first. It leaves

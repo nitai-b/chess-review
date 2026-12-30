@@ -28,11 +28,16 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 
 ## Using it
 
-- Enter your username once. Later starts, and "Check for new games", only fetch new months.
+- Enter your username once. The app then checks chess.com every 15 minutes and reviews new games
+  by itself. Older games follow, newest first, while the computer is mostly idle. For an account
+  with thousands of games that takes days; "Turn off" on the Games page stops it.
+- **Home** has your latest game with its biggest mistake, the positions ready to practice, and
+  whether you leave fewer pieces hanging than you used to.
+- On a phone, open the Tailscale address and use "Add to Home Screen" to get it as an app.
 - In a game: arrow keys step, `N` jumps to the next slip, `F` flips the board. Drag a piece,
   or click a move in an engine line, to try something else. Pawns promote to a queen there.
 - Quick, Standard and Deep search 150 thousand, 500 thousand and 2 million nodes per position.
-- Variants such as Chess960 are skipped. The review queue is lost on restart; reviews are not.
+- Variants such as Chess960 are skipped.
 
 - **Patterns** adds up your games: which openings score worst, and how often you slip by part of
   the game, time left, position and piece. Openings use every game; the rest needs reviews.
@@ -74,7 +79,8 @@ test games they were usually within about 10 points, and up to 21 apart in games
 - `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
   `internal/openings` book, `internal/patterns` habits across games,
   `internal/practice` repeat schedule, `internal/store` SQLite
-- `sync.go` imports, `jobs.go` review queue, `server.go` HTTP API
+- `sync.go` imports, `jobs.go` reviews, `idle.go` CPU check; `server.go`, `home.go` and
+  `practice.go` HTTP API
 - `web/` Astro site, embedded into the binary
 
 ## License

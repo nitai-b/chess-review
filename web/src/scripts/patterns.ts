@@ -1,4 +1,4 @@
-import { $, api, causes, formatDate, h, mark, message, type Conversion, type Game, type Group, type Opening, type Report, type State } from './api';
+import { $, api, autoStatus, causes, formatDate, h, mark, message, type Conversion, type Game, type Group, type Opening, type Report, type State } from './api';
 
 const filters = $<HTMLFormElement>('#filters');
 const more = $<HTMLButtonElement>('#more');
@@ -96,9 +96,10 @@ let report: Report | undefined;
 function showCoverage() {
   if (!report || !state) return;
   const waiting = state.jobs.filter((j) => j.state !== 'failed');
+  const asked = waiting.filter((j) => !j.auto).length;
   const failed = state.jobs.length - waiting.length;
   const text = `${report.reviewed.toLocaleString()} of ${report.games.toLocaleString()} games are reviewed. `;
-  $('#coverage-text').textContent = text + (state.engineError || (waiting.length
+  $('#coverage-text').textContent = text + (state.engineError || (state.auto.on && autoStatus(state) ? autoStatus(state) : waiting.length
     ? `Reviewing now, ${waiting.length} to go.`
     : failed ? `${failed} could not be reviewed; see the game list.`
     : report.reviewed === report.games ? 'Nothing left to do.' : 'More reviews make the patterns below more reliable.'));
@@ -107,7 +108,8 @@ function showCoverage() {
   progress.hidden = !waiting.length;
   progress.max = running?.total || 1;
   progress.value = running?.done ?? 0;
-  more.disabled = !!waiting.length || !!state.engineError || report.reviewed === report.games;
+  more.hidden = state.auto.on; // new reviews arrive by themselves
+  more.disabled = !!asked || !!state.engineError || report.reviewed === report.games;
 }
 
 async function load() {
@@ -131,7 +133,7 @@ async function poll() {
   try {
     const before = state;
     state = await api<State>('/state');
-    if (!state.username) return location.replace('/');
+    if (!state.username) return location.replace('/games/');
     $('#heading').textContent = `${state.username}'s patterns`;
     const finished = before?.jobs.some((j) => j.state !== 'failed' && !state!.jobs.some((k) => k.gameId === j.gameId));
     if (!before || finished || before.username !== state.username || (before.sync.running && !state.sync.running)) await load();
