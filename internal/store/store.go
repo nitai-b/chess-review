@@ -67,7 +67,16 @@ CREATE TABLE IF NOT EXISTS practice (
 CREATE TABLE IF NOT EXISTS practice_days (
 	day TEXT PRIMARY KEY, -- local date
 	answers INTEGER NOT NULL
-);`
+);
+CREATE TABLE IF NOT EXISTS chat (
+	id INTEGER PRIMARY KEY,
+	game_id INTEGER NOT NULL REFERENCES games (id),
+	role TEXT NOT NULL, -- player or coach
+	text TEXT NOT NULL,
+	ply INTEGER NOT NULL, -- the position on the board
+	at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_game ON chat (game_id);`
 
 var ErrNotFound = errors.New("not found")
 
@@ -517,5 +526,42 @@ func (s *Store) SaveReview(ctx context.Context, id int64, r *review.Review) erro
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT OR REPLACE INTO reviews VALUES (?,?,?,?,?,?)`,
 		id, time.Now().UnixNano(), r.White.Accuracy, r.Black.Accuracy, opening, string(body))
+	return err
+}
+
+// Message is one side of a conversation about a game.
+type Message struct {
+	Role string `json:"role"` // player or coach
+	Text string `json:"text"`
+	Ply  int    `json:"ply"`
+}
+
+func (s *Store) Chat(ctx context.Context, gameID int64) ([]Message, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT role, text, ply FROM chat WHERE game_id = ? ORDER BY id`, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Message{}
+	for rows.Next() {
+		var m Message
+		if err := rows.Scan(&m.Role, &m.Text, &m.Ply); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// AddChat stores a question together with its answer.
+func (s *Store) AddChat(ctx context.Context, gameID int64, ply int, question, answer string) error {
+	now := time.Now().Unix()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO chat (game_id, role, text, ply, at) VALUES (?, 'player', ?, ?, ?), (?, 'coach', ?, ?, ?)`,
+		gameID, question, ply, now, gameID, answer, ply, now)
+	return err
+}
+
+func (s *Store) ClearChat(ctx context.Context, gameID int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM chat WHERE game_id = ?`, gameID)
 	return err
 }

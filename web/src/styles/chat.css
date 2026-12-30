@@ -1,0 +1,17 @@
+.chat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+#messages { display: grid; gap: 0.625rem; max-height: 26rem; overflow-y: auto; margin-top: 0.75rem; overscroll-behavior: contain; }
+#messages:empty { display: none; }
+.message { max-width: 92%; padding: 0.625rem 0.875rem; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message.player { justify-self: end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px; }
+.message.coach { justify-self: start; display: block; background: var(--sunken); border-bottom-left-radius: 4px; }
+.message.waiting { color: var(--muted); }
+.message button { min-height: 2.25rem; margin: 0.125rem 0; padding: 0.125rem 0.75rem; text-align: left; }
+#suggestions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+#suggestions:empty { display: none; }
+#suggestions button { min-height: 2.5rem; padding: 0.25rem 0.875rem; font-size: 0.9375rem; text-align: left; }
+#chat-form { display: flex; align-items: end; gap: 0.625rem; margin-top: 0.875rem; }
+#chat-text {
+  flex: 1; min-width: 0; min-height: 3rem; max-height: 9rem; padding: 0.625rem 0.875rem; field-sizing: content; resize: none;
+  border: 2px solid var(--line); border-radius: 12px; background: var(--panel); color: inherit; font: inherit;
+}
+.small { margin-top: 0.5rem; font-size: 0.875rem; }
