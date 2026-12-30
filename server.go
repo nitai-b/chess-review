@@ -35,6 +35,12 @@ type Server struct {
 	explorer    *Explorer
 	digests     patterns.Cache
 	engineError string // set when no engine was found
+
+	ctx       context.Context // ends when the app stops
+	chats     chats
+	coach     func() string // path of the program that answers questions, or ""
+	chatModel string
+	local     string // URL of this server on this machine
 }
 
 func (s *Server) Handler() http.Handler {
@@ -47,6 +53,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/games", s.games)
 	mux.HandleFunc("GET /api/games/{id}", s.game)
 	mux.HandleFunc("POST /api/games/{id}/review", s.review)
+	mux.HandleFunc("GET /api/games/{id}/chat", s.chat)
+	mux.HandleFunc("POST /api/games/{id}/chat", s.ask)
+	mux.HandleFunc("DELETE /api/games/{id}/chat", s.clearChat)
+	mux.HandleFunc("POST /mcp/{id}", s.tools)
+	mux.HandleFunc("GET /mcp/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
 	mux.HandleFunc("POST /api/eval", s.eval)
 	mux.HandleFunc("GET /api/patterns", s.patterns)
 	mux.HandleFunc("GET /api/practice", s.nextPractice)
@@ -234,16 +245,7 @@ func (s *Server) game(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if g.Review != nil {
-		you := chess.NoColor
-		if user, err := s.store.Username(r.Context()); err == nil && user != "" {
-			switch {
-			case strings.EqualFold(user, g.White.Name):
-				you = chess.White
-			case strings.EqualFold(user, g.Black.Name):
-				you = chess.Black
-			}
-		}
-		g.Review.Explain(you, nil)
+		g.Review.Explain(s.playerColor(r.Context(), g), nil)
 	}
 	reply(w, g)
 }

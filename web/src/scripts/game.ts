@@ -5,6 +5,7 @@ import {
   type Class, type Game, type Idea, type Line, type Move, type Position, type Review, type State,
 } from './api';
 import { createBoard, destinations, ideaView, moveShapes, play, playOut, squares, stopPlaying, type Step } from './board';
+import { createChat } from './chat';
 import { createGraph } from './graph';
 
 const slips: Class[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -184,6 +185,7 @@ function render() {
   renderPlayers();
   renderCoach(move, chess);
   renderGuide();
+  chat?.suggest(move && move.color === (you ?? move.color) ? move : undefined);
   renderLines();
   renderMoves();
   moveGraph?.(ply);
@@ -441,6 +443,7 @@ async function watch() {
   showReview();
 }
 
+let chat: ReturnType<typeof createChat> | undefined;
 let graphFor: Review | undefined;
 function showReview() {
   $('#start').hidden = !!review;
@@ -451,6 +454,11 @@ function showReview() {
     svg.replaceWith(svg.cloneNode()); // drops the listeners of an older review
     moveGraph = createGraph(review, go);
     renderSummary(review);
+    chat ??= createChat(id, {
+      where: () => ({ ply, line: branch.slice(0, branchAt).map((s) => s.san) }),
+      show: (idea, from) => watchIdea(idea, from),
+      fen: (at) => fens[at],
+    });
   }
   render();
 }
@@ -479,7 +487,7 @@ $('#details').addEventListener('click', () => {
 showDetails();
 
 document.addEventListener('keydown', (e) => {
-  if (!game || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('select, input')) return;
+  if (!game || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('select, input, textarea')) return;
   const action = {
     ArrowLeft: () => step(-1), ArrowRight: () => step(1), Home: () => go(0), End: () => go(fens.length - 1), f: flip, n: nextMoment,
   }[e.key];

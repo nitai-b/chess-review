@@ -37,6 +37,9 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 - On a phone, open the Tailscale address and use "Add to Home Screen" to get it as an app.
 - In a game, the coach walks you through the moments that mattered; "Show me" plays a line on the
   board. "Show engine details" adds the scores and engine lines.
+- **Ask about this game** is a chat with the coach, one per game. It needs
+  [Claude Code](https://code.claude.com) installed and signed in on the computer that runs the app;
+  see below.
 - Arrow keys step, `N` goes to the next moment, `F` flips the board. Drag a piece to try something
   else. Pawns promote to a queen there.
 - Quick, Standard and Deep search 150 thousand, 500 thousand and 2 million nodes per position.
@@ -69,7 +72,7 @@ Engine scores become a win chance using Lichess's curve. A move is judged by how
 - **Slips** on the Habits page are mistakes, misses and blunders, not inaccuracies.
 - **Book**: the position is in the [lichess opening set](https://github.com/lichess-org/chess-openings) (CC0).
 
-Explanations are not written by the engine or an AI model. The app replays Stockfish's line and
+The explanations on the board are not written by the engine or an AI model (only the chat is). The app replays Stockfish's line and
 looks for hanging pieces, removed defenders, forks, pins, skewers, discovered attacks and mates.
 A tactic is only named if the line really wins something with it. They are worked out when a game
 is opened, so older reviews improve along with the app.
@@ -77,13 +80,25 @@ is opened, so older reviews improve along with the app.
 Accuracy uses Lichess's published formula. chess.com's is private, so the numbers differ: in ten
 test games they were usually within about 10 points, and up to 21 apart in games full of blunders.
 
+## Questions about a game
+
+The chat runs the `claude` program you installed, as you. Questions count towards your own Claude
+plan or API key, and the app never sees or stores your sign-in. Claude gets the game, its review and
+your question. It has one tool, which checks moves with Stockfish through this app, and no access to
+files, commands, the web or your Claude Code settings. Chats are kept in the app's database.
+
+`-chat-model` picks the model (`sonnet` by default). Anyone who can open the app can ask questions on
+your plan, so only share it with people you trust. If you want to offer the app to others as a
+service, read [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) first: plan
+sign-ins are for a person's own use, and services need API keys.
+
 ## Layout
 
 - `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
   `internal/openings` book, `internal/patterns` habits across games,
-  `internal/practice` repeat schedule, `internal/store` SQLite
-- `sync.go` imports, `jobs.go` reviews, `idle.go` CPU check; `server.go`, `home.go` and
-  `practice.go` HTTP API
+  `internal/practice` repeat schedule, `internal/coach` runs Claude Code, `internal/store` SQLite
+- `sync.go` imports, `jobs.go` reviews, `idle.go` CPU check; `server.go`, `home.go`,
+  `practice.go` and `chat.go` HTTP API
 - `web/` Astro site, embedded into the binary
 
 ## License

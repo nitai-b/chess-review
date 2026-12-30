@@ -4,6 +4,7 @@ import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import '../styles/board.css';
 import '../styles/game.css';
+import '../styles/chat.css';
 import Base from '../layouts/Base.astro';
 ---
 <Base title="Game review">
@@ -53,6 +54,25 @@ import Base from '../layouts/Base.astro';
             <div id="coach" aria-live="polite"></div>
           </div>
         </div>
+        <section id="chat" class="panel pad" aria-label="Questions" hidden>
+          <div class="chat-head">
+            <h2>Ask about this game</h2>
+            <button id="chat-clear" class="link" hidden>Clear</button>
+          </div>
+          <div id="chat-off" hidden>
+            <p class="muted">Install Claude Code on the computer that runs this app and sign in. Then you can ask questions here with your own Claude plan.</p>
+          </div>
+          <div id="chat-on">
+            <div id="messages" aria-live="polite"></div>
+            <div id="suggestions"></div>
+            <form id="chat-form">
+              <textarea id="chat-text" rows="1" maxlength="1500" placeholder="Ask anything" aria-label="Your question" enterkeyhint="send"></textarea>
+              <button id="chat-send" class="primary">Ask</button>
+            </form>
+            <p id="chat-error" class="error" role="alert"></p>
+            <p class="muted small">Answered by Claude, using your own plan. It can be wrong.</p>
+          </div>
+        </section>
         <div id="lines" class="panel engine" hidden></div>
         <figure id="graph" class="panel" hidden>
           <figcaption>How the game went <span class="muted">Light is White's share</span></figcaption>
