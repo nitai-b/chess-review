@@ -149,7 +149,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	out := map[string]any{"available": s.coach() != "", "messages": messages}
+	out := map[string]any{"messages": messages, "coaches": s.coaches(), "with": s.pickCoach(r.Context(), "").ID}
 	s.chats.mu.Lock()
 	if q := s.chats.pending[id]; q != nil {
 		out["pending"] = q.text
@@ -209,6 +209,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		Text string
 		Ply  int      // the position on the board
 		Line []string // moves tried out from there
+		With string   // which coach
 	}
 	if !read(w, r, &in) {
 		return
@@ -218,9 +219,9 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Ask something, in under 2,000 characters.")
 		return
 	}
-	path := s.coach()
-	if path == "" {
-		problem(w, http.StatusServiceUnavailable, "Claude Code is not installed on the computer that runs this app.")
+	who := s.pickCoach(r.Context(), in.With)
+	if who.ID == "" {
+		problem(w, http.StatusServiceUnavailable, "Neither Claude Code nor Codex is installed on the computer that runs this app.")
 		return
 	}
 	g, ok := s.load(w, r)
@@ -284,9 +285,11 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(v) // fails once the browser is gone, which is fine
 		flush.Flush()
 	}
-	answer, err := coach.Ask(ctx, path, coach.Request{
-		System: coachPrompt + gameBrief(g, you), Prompt: prompt.String(), Model: s.chatModel,
-		Tools: fmt.Sprintf("%s/mcp/%d", s.local, g.ID),
+	tool := analyseTool
+	tool.URL = fmt.Sprintf("%s/mcp/%d", s.local, g.ID)
+	tool.Call = func(ctx context.Context, args json.RawMessage) (string, error) { return s.analyse(ctx, g, args) }
+	answer, err := who.Ask(ctx, coach.Request{
+		System: coachPrompt + gameBrief(g, you), Prompt: prompt.String(), Model: s.models[who.ID], Tool: tool,
 	}, func(e coach.Event) { send(e) })
 
 	s.chats.mu.Lock()
@@ -309,6 +312,27 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	send(map[string]string{"answer": answer})
 }
 
+// pickCoach finds the coach to ask: the one named, else the one used last,
+// else the first there is. A name that is given is remembered.
+func (s *Server) pickCoach(ctx context.Context, id string) coach.Coach {
+	all := s.coaches()
+	last, _ := s.store.ChatWith(ctx)
+	for _, want := range []string{id, last} {
+		for _, c := range all {
+			if c.ID == want {
+				if want != last {
+					s.store.SetChatWith(ctx, want) // only a preference
+				}
+				return c
+			}
+		}
+	}
+	if len(all) == 0 {
+		return coach.Coach{}
+	}
+	return all[0]
+}
+
 // localURL is where a program on this machine reaches the server.
 func localURL(addr string) string {
 	host, port, err := net.SplitHostPort(addr)
@@ -321,10 +345,10 @@ func localURL(addr string) string {
 	return "http://" + net.JoinHostPort(host, port)
 }
 
-var analyseTool = map[string]any{
-	"name":        "analyse",
-	"description": "Plays moves from a position of this game and asks Stockfish for the two best continuations. Use it for any move or idea that the review does not cover.",
-	"inputSchema": map[string]any{
+var analyseTool = coach.Tool{
+	Name:        "analyse",
+	Description: "Plays moves from a position of this game and asks Stockfish for the two best continuations. Use it for any move or idea that the review does not cover.",
+	Schema: map[string]any{
 		"type": "object", "required": []string{"ply", "moves"}, "additionalProperties": false,
 		"properties": map[string]any{
 			"ply":   map[string]any{"type": "integer", "description": "Position to start from: 0 is the start of the game, N is after row N of the review."},
@@ -341,10 +365,7 @@ func (s *Server) tools(w http.ResponseWriter, r *http.Request) {
 		Params struct {
 			ProtocolVersion string
 			Name            string
-			Arguments       struct {
-				Ply   int
-				Moves []string
-			}
+			Arguments       json.RawMessage
 		}
 	}
 	if !read(w, r, &in) {
@@ -362,15 +383,15 @@ func (s *Server) tools(w http.ResponseWriter, r *http.Request) {
 	case "ping":
 		out["result"] = map[string]any{}
 	case "tools/list":
-		out["result"] = map[string]any{"tools": []any{analyseTool}}
+		out["result"] = map[string]any{"tools": []any{map[string]any{"name": analyseTool.Name, "description": analyseTool.Description, "inputSchema": analyseTool.Schema}}}
 	case "tools/call":
 		text, err := "", errors.New("there is no such tool")
-		if in.Params.Name == "analyse" {
+		if in.Params.Name == analyseTool.Name {
 			g, ok := s.load(w, r)
 			if !ok {
 				return
 			}
-			text, err = s.analyse(r.Context(), g, in.Params.Arguments.Ply, in.Params.Arguments.Moves)
+			text, err = s.analyse(r.Context(), g, in.Params.Arguments)
 		}
 		if err != nil {
 			text = err.Error()
@@ -382,11 +403,18 @@ func (s *Server) tools(w http.ResponseWriter, r *http.Request) {
 	reply(w, out)
 }
 
-func (s *Server) analyse(ctx context.Context, g store.Game, ply int, moves []string) (string, error) {
+func (s *Server) analyse(ctx context.Context, g store.Game, args json.RawMessage) (string, error) {
+	var in struct {
+		Ply   int
+		Moves []string
+	}
+	if err := json.Unmarshal(args, &in); err != nil {
+		return "", fmt.Errorf("bad arguments: %w", err)
+	}
 	if g.Review == nil {
 		return "", errors.New("this game has no review")
 	}
-	pos, err := follow(g.Review, ply, moves)
+	pos, err := follow(g.Review, in.Ply, in.Moves)
 	if err != nil {
 		return "", err
 	}

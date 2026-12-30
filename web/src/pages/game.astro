@@ -60,7 +60,7 @@ import Base from '../layouts/Base.astro';
             <button id="chat-clear" class="link" hidden>Delete chat</button>
           </div>
           <div id="chat-off" hidden>
-            <p class="muted">Install Claude Code on the computer that runs this app and sign in. Then you can ask questions here with your own Claude plan.</p>
+            <p class="muted">Install Claude Code or Codex on the computer that runs this app and sign in. Then you can ask questions here with your own Claude or ChatGPT plan.</p>
           </div>
           <div id="chat-on">
             <div id="messages" aria-live="polite"></div>
@@ -70,7 +70,7 @@ import Base from '../layouts/Base.astro';
               <button id="chat-send" class="primary">Ask</button>
             </form>
             <p id="chat-error" class="error" role="alert"></p>
-            <p class="muted small">Answered by Claude, using your own plan. It can be wrong.</p>
+            <p class="muted small">Answered by <span id="chat-with"></span>, using your own plan. It can be wrong.</p>
           </div>
         </section>
         <div id="lines" class="panel engine" hidden></div>

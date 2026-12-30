@@ -38,8 +38,8 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 - In a game, the coach walks you through the moments that mattered; "Show me" plays a line on the
   board. "Show engine details" adds the scores and engine lines.
 - **Ask about this game** is a chat with the coach, one per game. It needs
-  [Claude Code](https://code.claude.com) installed and signed in on the computer that runs the app;
-  see below.
+  [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex)
+  installed and signed in on the computer that runs the app; see below.
 - Arrow keys step, `N` goes to the next moment, `F` flips the board. Drag a piece to try something
   else. Pawns promote to a queen there.
 - Quick, Standard and Deep search 150 thousand, 500 thousand and 2 million nodes per position.
@@ -82,22 +82,36 @@ test games they were usually within about 10 points, and up to 21 apart in games
 
 ## Questions about a game
 
-The chat runs the `claude` program you installed, as you. Questions count towards your own Claude
-plan or API key, and the app never sees or stores your sign-in. Claude gets the game, its review and
-your question. It has one tool, which checks moves with Stockfish through this app, and no access to
-files, commands, the web or your Claude Code settings. Chats are kept in the app's database
-until you delete them, one at a time in the game or all at once at the bottom of the Games page.
+The chat can be answered by Claude or by ChatGPT. It runs the program you installed, as you, so
+questions count towards your own plan or API key, and the app never sees or stores your sign-in:
 
-`-chat-model` picks the model (`sonnet` by default). Anyone who can open the app can ask questions on
-your plan, so only share it with people you trust. If you want to offer the app to others as a
-service, read [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) first: plan
-sign-ins are for a person's own use, and services need API keys.
+| Answered by | Install | Sign in |
+| --- | --- | --- |
+| Claude | [Claude Code](https://code.claude.com) | run `claude` and follow the steps |
+| ChatGPT | [Codex](https://developers.openai.com/codex), `npm install -g @openai/codex` | `codex login` |
+
+With both installed, a menu under the question box switches between them, and the app remembers your
+choice. A chat keeps its earlier messages when you switch, so they are then sent to the other one.
+
+The coach gets the game, its review and your question. It has a tool that checks moves with Stockfish
+through this app. It cannot run commands or change files, and your own MCP servers are turned off. Codex
+still reads your global `~/.codex/AGENTS.md`, if you have one. Chats are kept in the app's database until
+you delete them, one at a time in the game or all at once at the bottom of the Games page.
+
+`-chat-model` picks the Claude model (`sonnet` by default) and `-codex-model` the Codex one (Codex's own
+default if you leave it out). Codex support uses its app-server's experimental tool calls, tested with
+Codex 0.180.0, so a later version may need a change here.
+
+Anyone who can open the app can ask questions on your plan, so only share it with people you trust. If
+you want to offer the app to others as a service, read
+[Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) and OpenAI's first. Anthropic's
+say plan sign-ins are for a person's own use, and services need API keys.
 
 ## Layout
 
 - `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
   `internal/openings` book, `internal/patterns` habits across games,
-  `internal/practice` repeat schedule, `internal/coach` runs Claude Code, `internal/store` SQLite
+  `internal/practice` repeat schedule, `internal/coach` runs Claude Code or Codex, `internal/store` SQLite
 - `sync.go` imports, `jobs.go` reviews, `idle.go` CPU check; `server.go`, `home.go`,
   `practice.go` and `chat.go` HTTP API
 - `web/` Astro site, embedded into the binary

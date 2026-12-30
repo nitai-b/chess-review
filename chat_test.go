@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nitai-b/chess-review/internal/chesscom"
+	"github.com/nitai-b/chess-review/internal/coach"
 	"github.com/nitai-b/chess-review/internal/review"
 	"github.com/nitai-b/chess-review/internal/store"
 )
@@ -47,7 +48,7 @@ func chatServer(t *testing.T, script string) (*store.Store, func(method, path, b
 	if err := os.WriteFile(program, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	srv := &Server{store: db, ctx: ctx, coach: func() string { return program }, engineError: "no engine", chatModel: "m"}
+	srv := &Server{store: db, ctx: ctx, coaches: func() []coach.Coach { return []coach.Coach{coach.At("claude", program)} }, engineError: "no engine"}
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return db, func(method, path, body string) (int, string) {
@@ -69,7 +70,7 @@ func TestChat(t *testing.T) {
 	if code, body := call("POST", "/api/games/1/chat", `{"text":"why?","ply":1,"line":["d5"]}`); code != 200 || !strings.Contains(body, `"answer":"The player asks: why?"`) {
 		t.Fatalf("%d %s", code, body)
 	}
-	if _, body := call("GET", "/api/games/1/chat", ""); !strings.Contains(body, `"available":true`) || !strings.Contains(body, `"role":"coach"`) || strings.Contains(body, "pending") {
+	if _, body := call("GET", "/api/games/1/chat", ""); !strings.Contains(body, `"id":"claude"`) || !strings.Contains(body, `"role":"coach"`) || strings.Contains(body, "pending") {
 		t.Error(body)
 	}
 	for _, bad := range []string{`{"text":" "}`, `{"text":"x","ply":9}`, `{"text":"x","ply":1,"line":["Ke7x"]}`} {

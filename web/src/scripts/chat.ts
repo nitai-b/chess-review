@@ -2,7 +2,7 @@ import { $, api, h, message, type Idea, type Move } from './api';
 import { playOut } from './board';
 
 interface Message { role: 'player' | 'coach'; text: string; ply: number }
-interface Chat { available: boolean; messages: Message[]; pending?: string }
+interface Chat { coaches: { id: string; name: string }[]; with: string; messages: Message[]; pending?: string }
 interface Event { delta?: string; checking?: boolean; answer?: string; error?: string }
 
 interface Board {
@@ -24,6 +24,7 @@ export function createChat(id: number, board: Board) {
   let busy = false;
   let stopped = false; // by the user, so not an error
   let about: Move | undefined;
+  let who = ''; // the coach to ask; the server remembers it once asked
 
   /** A line the coach wrote as [[ply: moves]], as a button that plays it. */
   function line(ply: number, moves: string): Node {
@@ -91,7 +92,7 @@ export function createChat(id: number, board: Board) {
     stopped = false;
     try {
       const res = await fetch(`/api${path}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, ...board.where() }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, with: who, ...board.where() }),
       });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => undefined))?.error ?? `The server answered ${res.status}.`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -126,14 +127,24 @@ export function createChat(id: number, board: Board) {
     waiting(false);
   }
 
+  /** Names who answers, as a menu when there is a choice. */
+  function choose({ coaches, with: last }: Chat) {
+    if (!coaches.some((c) => c.id === who)) who = last;
+    const menu = h('select', { onchange: () => { who = menu.value; } }, ...coaches.map((c) => h('option', { value: c.id }, c.name)));
+    menu.setAttribute('aria-label', 'Who answers');
+    menu.value = who;
+    $('#chat-with').replaceChildren(coaches.length > 1 ? menu : coaches[0]?.name ?? '');
+  }
+
   /** Shows the stored conversation, waiting for an answer still on its way. */
   async function load() {
     try {
       for (;;) {
         const chat = await api<Chat>(path);
         $('#chat').hidden = false;
-        $('#chat-on').hidden = !chat.available;
-        $('#chat-off').hidden = chat.available;
+        $('#chat-on').hidden = !chat.coaches.length;
+        $('#chat-off').hidden = !!chat.coaches.length;
+        choose(chat);
         list.replaceChildren();
         for (const m of chat.messages) add(m.role, m.text);
         if (chat.pending) {

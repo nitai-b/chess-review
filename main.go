@@ -26,13 +26,14 @@ func main() {
 	enginePath := flag.String("engine", "", "UCI engine (default: stockfish in -data, then in PATH)")
 	workers := flag.Int("workers", max(1, runtime.NumCPU()-1), "engines to run in parallel")
 	model := flag.String("chat-model", "sonnet", "Claude model that answers questions about a game")
+	codexModel := flag.String("codex-model", "", "Codex model that does the same (default: the one Codex is set to)")
 	flag.Parse()
-	if err := run(*addr, *dir, *enginePath, *model, max(1, *workers)); err != nil {
+	if err := run(*addr, *dir, *enginePath, map[string]string{"claude": *model, "codex": *codexModel}, max(1, *workers)); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(addr, dir, enginePath, chatModel string, workers int) error {
+func run(addr, dir, enginePath string, models map[string]string, workers int) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -45,7 +46,7 @@ func run(addr, dir, enginePath, chatModel string, workers int) error {
 	}
 	defer db.Close()
 
-	srv := &Server{store: db, api: chesscom.New(), ctx: ctx, coach: coach.Find, chatModel: chatModel, local: localURL(addr)}
+	srv := &Server{store: db, api: chesscom.New(), ctx: ctx, coaches: coach.Find, models: models, local: localURL(addr)}
 	path, err := findEngine(enginePath, dir)
 	if err != nil {
 		srv.engineError = "Stockfish was not found. Run `make engine`, then restart chess-review."
