@@ -116,6 +116,11 @@ func (s *Store) Username(ctx context.Context) (string, error) { return s.setting
 
 func (s *Store) SetUsername(ctx context.Context, u string) error { return s.set(ctx, "username", u) }
 
+// ChatWith is the coach that was asked last, or "".
+func (s *Store) ChatWith(ctx context.Context) (string, error) { return s.setting(ctx, "chat_with") }
+
+func (s *Store) SetChatWith(ctx context.Context, id string) error { return s.set(ctx, "chat_with", id) }
+
 // Auto says how games are reviewed without being asked for. The limits start
 // out low, so that a long backlog goes unnoticed.
 type Auto struct {

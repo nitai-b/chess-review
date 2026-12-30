@@ -17,6 +17,7 @@ import (
 	"github.com/corentings/chess/v2"
 
 	"github.com/nitai-b/chess-review/internal/chesscom"
+	"github.com/nitai-b/chess-review/internal/coach"
 	"github.com/nitai-b/chess-review/internal/patterns"
 	"github.com/nitai-b/chess-review/internal/review"
 	"github.com/nitai-b/chess-review/internal/store"
@@ -36,11 +37,11 @@ type Server struct {
 	digests     patterns.Cache
 	engineError string // set when no engine was found
 
-	ctx       context.Context // ends when the app stops
-	chats     chats
-	coach     func() string // path of the program that answers questions, or ""
-	chatModel string
-	local     string // URL of this server on this machine
+	ctx     context.Context // ends when the app stops
+	chats   chats
+	coaches func() []coach.Coach // who can answer questions
+	models  map[string]string    // model per coach, empty for its default
+	local   string               // URL of this server on this machine
 }
 
 func (s *Server) Handler() http.Handler {
