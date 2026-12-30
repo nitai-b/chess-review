@@ -8,7 +8,7 @@
     "build": "astro check && astro build"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^6.0.2",
+    "@fontsource-variable/nunito": "^6.0.2",
     "@lichess-org/chessground": "^10.5.0",
     "astro": "^7.5.5",
     "chess.js": "^1.4.0"

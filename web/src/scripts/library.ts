@@ -11,13 +11,23 @@ let page = 1;
 let request = 0;
 let timer: number | undefined;
 let changing = false;
+let saving = false;
+
+const limits = $<HTMLFormElement & { perHour: HTMLSelectElement; cores: HTMLSelectElement }>('#auto');
+
+/** Selects a value, adding it if the menu lacks it. */
+function choose(menu: HTMLSelectElement, value: string, label: string) {
+  if (![...menu.options].some((o) => o.value === value)) menu.append(h('option', { value }, label));
+  menu.value = value;
+}
 
 function showState() {
   const { username, sync } = state;
-  $('#heading').textContent = username ? `${username}'s games` : 'Chess review';
+  $('#heading').textContent = username ? 'Your games' : 'Welcome!';
+  $('#player').textContent = username;
   $('#actions').hidden = !username;
   $('#library').hidden = !username;
-  userForm.hidden = !!username && !changing;
+  $('#welcome').hidden = !!username && !changing;
   const warning = $('#engine-error');
   warning.hidden = !state.engineError;
   warning.textContent = state.engineError;
@@ -31,11 +41,16 @@ function showState() {
   el.classList.toggle('error', !!sync.error);
   $<HTMLButtonElement>('#refresh').disabled = sync.running;
 
-  const auto = autoStatus(state);
-  $('#auto').hidden = !username || !auto;
-  $('#auto-text').textContent = auto;
-  $('#auto-toggle').textContent = state.auto.on ? 'Turn off' : 'Turn on';
-  $('#bulk').hidden = state.auto.on; // they come first by themselves
+  const { auto } = state;
+  $('#auto-text').textContent = autoStatus(state) || 'Every game is reviewed.';
+  // Leave the menus alone while someone is using them.
+  if (saving || limits.contains(document.activeElement)) return;
+  choose(limits.perHour, auto.on ? String(auto.perHour) : 'off', `${auto.perHour} an hour`);
+  if (limits.cores.options.length !== auto.maxCores) {
+    limits.cores.replaceChildren(...Array.from({ length: auto.maxCores }, (_, i) =>
+      h('option', { value: String(i + 1) }, i ? `Up to ${i + 1} cores` : 'Light, one core')));
+  }
+  choose(limits.cores, String(auto.cores), `${auto.cores} cores`);
 }
 
 function reviewCell(g: Game, job: Job | undefined) {
@@ -46,12 +61,12 @@ function reviewCell(g: Game, job: Job | undefined) {
   }
   const me = isUser(g.white, state.username) ? g.white : g.black;
   if (me.accuracy !== null) {
-    return h('div', { className: 'review done' }, h('strong', {}, me.accuracy.toFixed(1)), h('div', { className: 'muted' }, 'accuracy'));
+    return h('div', { className: 'review done' }, h('strong', {}, `${Math.round(me.accuracy)}%`), h('div', { className: 'muted' }, 'accuracy'));
   }
   const failed = job?.state === 'failed';
   return h('div', { className: 'review' },
     failed && h('div', { className: 'error', title: job.error }, 'Failed'),
-    h('button', { disabled: !!state.engineError, onclick: () => review([g]) }, failed ? 'Try again' : 'Review'));
+    h('button', { disabled: !!state.engineError, onclick: () => review(g) }, failed ? 'Try again' : 'Review'));
 }
 
 function row(g: Game) {
@@ -62,8 +77,8 @@ function row(g: Game) {
   side.setAttribute('role', 'img');
   side.setAttribute('aria-label', white ? 'as White' : 'as Black');
   return h('li', { className: 'game' },
-    h('div', { className: 'result' }, side, result),
-    h('div', { className: 'opponent' }, h('a', { href: `/game/?id=${g.id}` }, them.name), ' ', h('span', { className: 'muted' }, `(${them.rating})`)),
+    h('div', { className: `result ${{ Won: 'won', Lost: 'lost', Draw: 'drew' }[result]}` }, result),
+    h('div', { className: 'opponent' }, side, h('span', {}, h('a', { href: `/game/?id=${g.id}` }, them.name), ' ', h('span', { className: 'muted' }, them.rating))),
     h('div', { className: 'opening muted', title: g.opening }, g.opening),
     h('div', { className: 'when muted' }, h('div', {}, formatDate(g.endTime)), h('div', {}, formatTimeControl(g.timeControl))),
     reviewCell(g, state.jobs.find((j) => j.gameId === g.id)));
@@ -96,7 +111,6 @@ async function loadGames() {
     const empty = $('#empty');
     empty.hidden = res.total > 0;
     empty.textContent = filtered ? 'No games match these filters.' : state.sync.running ? 'Your games will show up here as they arrive.' : 'This player has no finished games.';
-    $<HTMLButtonElement>('#bulk').disabled = !!state.engineError || !games.some((g) => g.white.accuracy === null);
   } catch (e) {
     if (mine === request) listError.textContent = message(e);
   }
@@ -120,9 +134,9 @@ async function poll() {
   timer = window.setTimeout(poll, busy ? 1000 : 10_000);
 }
 
-async function review(which: Game[]) {
+async function review(g: Game) {
   try {
-    for (const g of which) await api(`/games/${g.id}/review`, { method: 'POST', body: { preset: 'standard' } });
+    await api(`/games/${g.id}/review`, { method: 'POST', body: { preset: 'standard' } });
     listError.textContent = '';
   } catch (e) {
     listError.textContent = message(e);
@@ -154,13 +168,23 @@ $('#change').addEventListener('click', () => {
   showState();
   if (changing) $('#username').focus();
 });
-$('#auto-toggle').addEventListener('click', async () => {
+limits.addEventListener('submit', (e) => e.preventDefault());
+limits.addEventListener('change', async (e) => {
+  const rate = limits.perHour.value;
+  saving = true;
   try {
-    await api('/auto', { method: 'PUT', body: { on: !state.auto.on } });
-  } catch (e) {
-    listError.textContent = message(e);
+    await api('/auto', { method: 'PUT', body: { on: rate !== 'off', ...(rate !== 'off' && { perHour: Number(rate) }), cores: Number(limits.cores.value) } });
+    $('#auto-error').textContent = '';
+  } catch (err) {
+    $('#auto-error').textContent = message(err);
   }
+  saving = false;
+  (e.target as HTMLElement).blur();
   await poll();
+});
+$('#filter').addEventListener('click', () => {
+  const open = filters.classList.toggle('open');
+  $('#filter').setAttribute('aria-expanded', String(open));
 });
 $('#refresh').addEventListener('click', async () => {
   try {
@@ -170,7 +194,6 @@ $('#refresh').addEventListener('click', async () => {
   }
   await poll();
 });
-$('#bulk').addEventListener('click', () => review(games.filter((g) => g.white.accuracy === null).slice(0, 10)));
 $('#prev').addEventListener('click', () => { page--; loadGames(); });
 $('#next').addEventListener('click', () => { page++; loadGames(); });
 
@@ -182,4 +205,5 @@ filters.addEventListener('input', (e) => {
   typing = window.setTimeout(loadGames, (e.target as HTMLElement).tagName === 'INPUT' ? 250 : 0);
 });
 
-poll();
+await poll();
+if (location.hash === '#background') $('#background').scrollIntoView(); // it was hidden at first

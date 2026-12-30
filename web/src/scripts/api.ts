@@ -28,7 +28,7 @@ export interface State {
   username: string;
   sync: { running: boolean; done: number; total: number; added: number; error?: string; at?: number };
   jobs: Job[];
-  auto: { on: boolean; left: number; busy: boolean };
+  auto: { on: boolean; perHour: number; cores: number; maxCores: number; left: number; busy: boolean };
   engineError: string;
 }
 
@@ -53,8 +53,31 @@ export interface Report {
 export function autoStatus({ auto, engineError }: State): string {
   if (engineError || !auto.left) return '';
   const games = `${auto.left.toLocaleString()} ${auto.left === 1 ? 'game' : 'games'}`;
-  if (!auto.on) return `Automatic reviews are off. ${games} not reviewed.`;
-  return auto.busy ? `${games} left to review. Waiting until the computer is less busy.` : `Reviewing in the background, ${games} to go.`;
+  if (!auto.on) return `Background reviews are off. ${games} not reviewed yet.`;
+  if (auto.busy) return `${games} left to review. Waiting until your computer is less busy.`;
+  if (!auto.perHour) return `Reviewing your older games, ${games} to go.`;
+  const hours = auto.left / auto.perHour;
+  const time = hours < 1.5 ? 'an hour' : hours < 36 ? `${Math.round(hours)} hours` : `${Math.round(hours / 24)} days`;
+  return `Reviewing up to ${auto.perHour} older games an hour, ${games} to go. That takes about ${time}.`;
+}
+
+/** How the player stands, in the words the server uses too. `win` is White's chance. */
+export function standing(win: number, you?: 'white' | 'black'): { text: string; tone: 'up' | 'down' | '' } {
+  const mine = you === 'black' ? 1 - win : win;
+  const word = mine >= 0.9 ? 'winning' : mine >= 0.7 ? 'clearly better' : mine >= 0.57 ? 'slightly better'
+    : mine > 0.43 ? '' : mine > 0.3 ? 'slightly worse' : mine > 0.1 ? 'clearly worse' : 'losing';
+  if (!word) return { text: 'About level', tone: '' };
+  return { text: `${you ? 'You are' : 'White is'} ${word}`, tone: mine > 0.5 ? 'up' : 'down' };
+}
+
+export interface Today { done: number; goal: number; streak: number }
+
+/** The day's practice as dots, filled as far as it got. */
+export function dots({ done, goal }: Today) {
+  const el = h('div', { className: 'dots' }, ...Array.from({ length: goal }, (_, i) => h('i', { className: i < done ? 'on' : '' })));
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', `${done} of ${goal} done today`);
+  return el;
 }
 
 /** What went wrong in a slip, as the server names it. */

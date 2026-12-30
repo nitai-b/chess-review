@@ -45,8 +45,9 @@ func (c Class) Slip() bool {
 }
 
 // Explain fills in the explanation of the wanted moves, or of all if want is
-// nil. It needs no engine, so stored reviews benefit when it gets better.
-func (r *Review) Explain(want func(Move) bool) {
+// nil. The side given as you is addressed as such; NoColor names both sides.
+// It needs no engine, so stored reviews benefit when it gets better.
+func (r *Review) Explain(you chess.Color, want func(Move) bool) {
 	for i := range r.Moves {
 		m := &r.Moves[i]
 		if i+1 >= len(r.Positions) {
@@ -61,7 +62,7 @@ func (r *Review) Explain(want func(Move) bool) {
 		}
 		best, reply := first(r.Positions[i].Lines), first(r.Positions[i+1].Lines)
 		if m.Class.Slip() {
-			if e, err := ExplainSlip(before, m.UCI, best, reply); err == nil {
+			if e, err := ExplainSlip(you, before, m.UCI, best, reply); err == nil {
 				m.Explanation = e
 			}
 			continue
@@ -71,7 +72,7 @@ func (r *Review) Explain(want func(Move) bool) {
 			m.Note = r.Opening.Name + "."
 		}
 		if m.Class == Good && best != nil {
-			m.Better = improvement(before, nil, *best)
+			m.Better = improvement(you, before, *best)
 		}
 	}
 }
@@ -119,7 +120,7 @@ func praise(before *chess.Position, m *Move, best *Line) string {
 
 // ExplainSlip explains a bad move, given the best line in the position before
 // it and the opponent's best line after it. Either may be nil.
-func ExplainSlip(before *chess.Position, uci string, best, reply *Line) (Explanation, error) {
+func ExplainSlip(you chess.Color, before *chess.Position, uci string, best, reply *Line) (Explanation, error) {
 	m, err := chess.UCINotation{}.Decode(before, uci)
 	if err != nil {
 		return Explanation{}, err
@@ -136,7 +137,7 @@ func ExplainSlip(before *chess.Position, uci string, best, reply *Line) (Explana
 		ideal, bestMate = good.settled(me), mateIn(best.Score, me)
 	}
 	if best != nil {
-		e.Better = improvement(before, m, *best)
+		e.Better = improvement(you, before, *best)
 	}
 
 	if reply != nil && len(reply.SAN) > 0 {
@@ -161,7 +162,7 @@ func ExplainSlip(before *chess.Position, uci string, best, reply *Line) (Explana
 			return e, nil
 		}
 		if bestMate == 0 && lost > 0 {
-			explainLoss(&e, before, m, bad, answer, lost)
+			explainLoss(&e, you, before, m, bad, answer, lost)
 			return e, nil
 		}
 	}
@@ -185,20 +186,20 @@ func ExplainSlip(before *chess.Position, uci string, best, reply *Line) (Explana
 		} else if best != nil && reply != nil {
 			was, now := standing(chance(best.Score, me)), standing(chance(reply.Score, me))
 			if was != now {
-				e.Note = fmt.Sprintf("%s goes from %s to %s.", me.Name(), was, now)
+				e.Note = fmt.Sprintf("%s from %s to %s.", goes(me, you), was, now)
 			} else {
-				e.Note = fmt.Sprintf("Cuts %s's winning chances from %.0f%% to %.0f%%.", me.Name(), 100*chance(best.Score, me), 100*chance(reply.Score, me))
+				e.Note = fmt.Sprintf("Cuts %s winning chances from %.0f%% to %.0f%%.", whose(me, you), 100*chance(best.Score, me), 100*chance(reply.Score, me))
 			}
 		}
 	}
 	if e.Threat != nil {
-		e.Threat.Text = fmt.Sprintf("After %s, %s is %s.", reply.SAN[0], me.Name(), standing(chance(reply.Score, me)))
+		e.Threat.Text = fmt.Sprintf("After %s, %s %s.", reply.SAN[0], is(me, you), standing(chance(reply.Score, me)))
 	}
 	return e, nil
 }
 
 // explainLoss covers a slip whose punishment wins material.
-func explainLoss(e *Explanation, before *chess.Position, m *chess.Move, bad walk, answer string, lost int) {
+func explainLoss(e *Explanation, you chess.Color, before *chess.Position, m *chess.Move, bad walk, answer string, lost int) {
 	after := bad.pos[0]
 	t := bad.find(lost)
 	if t == nil {
@@ -243,12 +244,12 @@ func explainLoss(e *Explanation, before *chess.Position, m *chess.Move, bad walk
 	}
 	e.Threat.Text = fmt.Sprintf("%s takes the %s for free.", answer, name(piece))
 	if lost != value(piece.Type()) {
-		e.Threat.Text = fmt.Sprintf("%s takes the %s. All told, the line costs %s %s.", answer, name(piece), before.Turn().Name(), points(lost))
+		e.Threat.Text = fmt.Sprintf("%s takes the %s. All told, the line costs %s %s.", answer, name(piece), whom(before.Turn(), you), points(lost))
 	}
 }
 
-// improvement explains the best line. played may be nil.
-func improvement(before *chess.Position, played *chess.Move, best Line) *Idea {
+// improvement explains the best line.
+func improvement(you chess.Color, before *chess.Position, best Line) *Idea {
 	if len(best.SAN) == 0 {
 		return nil
 	}
@@ -270,7 +271,7 @@ func improvement(before *chess.Position, played *chess.Move, best Line) *Idea {
 		return idea
 	}
 	stand := standing(chance(best.Score, me))
-	idea.Text = fmt.Sprintf("After %s, %s is %s.", move, me.Name(), stand)
+	idea.Text = fmt.Sprintf("After %s, %s %s.", move, is(me, you), stand)
 	if len(w.moves) == 0 {
 		return idea
 	}
@@ -289,7 +290,7 @@ func improvement(before *chess.Position, played *chess.Move, best Line) *Idea {
 		}
 	}
 	if saved != chess.NoSquare {
-		idea.Text = fmt.Sprintf("%s saves the %s on %s. %s is then %s.", move, name(before.Board().Piece(saved)), saved, me.Name(), stand)
+		idea.Text = fmt.Sprintf("%s saves the %s on %s, and %s %s.", move, name(before.Board().Piece(saved)), saved, is(me, you), stand)
 	}
 	return idea
 }
@@ -346,10 +347,55 @@ func name(p chess.Piece) string {
 }
 
 func points(n int) string {
-	if n == 1 {
+	switch n {
+	case 1:
 		return "a pawn"
+	case 3:
+		return "a piece"
+	case 5:
+		return "a rook's worth of material"
+	case 9:
+		return "a queen's worth of material"
 	}
 	return fmt.Sprintf("about %d points of material", n)
+}
+
+// These name a side in a sentence, speaking to the player when it is theirs.
+func goes(c, you chess.Color) string {
+	switch you {
+	case chess.NoColor:
+		return c.Name() + " goes"
+	case c:
+		return "You go"
+	}
+	return "Your opponent goes"
+}
+
+func is(c, you chess.Color) string {
+	switch you {
+	case chess.NoColor:
+		return c.Name() + " is"
+	case c:
+		return "you are"
+	}
+	return "your opponent is"
+}
+
+func whom(c, you chess.Color) string {
+	switch you {
+	case chess.NoColor:
+		return c.Name()
+	case c:
+		return "you"
+	}
+	return "your opponent"
+}
+
+func whose(c, you chess.Color) string {
+	if you == c {
+		return "your"
+	}
+	return whom(c, you) + "'s"
 }
 
 // chance is c's win chance from a score kept for White.

@@ -43,3 +43,15 @@ func TestAnswer(t *testing.T) {
 		t.Errorf("miss: %+v", p)
 	}
 }
+
+func TestCountDays(t *testing.T) {
+	now := time.Date(2026, 3, 1, 23, 0, 0, 0, time.Local)
+	days := map[string]int{"2026-02-28": 2, "2026-02-27": 6, "2026-02-25": 1}
+	if got := CountDays(days, now); got != (Today{0, Goal, 2}) {
+		t.Errorf("before today's practice: %+v", got)
+	}
+	days["2026-03-01"] = 4
+	if got := CountDays(days, now); got != (Today{4, Goal, 3}) {
+		t.Errorf("after: %+v", got)
+	}
+}

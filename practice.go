@@ -81,6 +81,12 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	today, err := s.store.PracticeDays(ctx, time.Now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+
 	q := r.URL.Query()
 	items := mistakes(results, digests, review.Cause(q.Get("theme")))
 	var skip practice.Key
@@ -88,7 +94,7 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 	skip.Ply, _ = strconv.Atoi(q.Get("skipPly"))
 	item, counts := practice.Next(items, seen, skip, time.Now())
 	if item == nil {
-		reply(w, map[string]any{"counts": counts})
+		reply(w, map[string]any{"counts": counts, "today": today})
 		return
 	}
 
@@ -106,7 +112,7 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 	if item.Ply > 1 {
 		p.LastMove = rev.Moves[item.Ply-2].UCI
 	}
-	reply(w, map[string]any{"counts": counts, "puzzle": p})
+	reply(w, map[string]any{"counts": counts, "today": today, "puzzle": p})
 }
 
 // verdict is the answer to a practice attempt. Better and Played are only
@@ -171,14 +177,14 @@ func (s *Server) answerPractice(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Correct || in.UCI == "" {
 		slip := &rev.Moves[ply-1]
-		rev.Explain(func(m review.Move) bool { return m.Number == slip.Number && m.Color == slip.Color })
+		rev.Explain(before.Turn(), func(m review.Move) bool { return m.Number == slip.Number && m.Color == slip.Color })
 		v.Played, v.Better = &slip.Explanation, slip.Better
 	}
 	if !in.Retry {
 		key := practice.Key{GameID: id, Ply: ply}
 		seen, err := s.store.Practice(ctx)
 		if err == nil {
-			err = s.store.SavePractice(ctx, key, seen[key].Answer(v.Correct, time.Now()))
+			err = s.store.SavePractice(ctx, key, seen[key].Answer(v.Correct, time.Now()), time.Now())
 		}
 		if err != nil {
 			fail(w, err)
@@ -219,7 +225,7 @@ func (s *Server) judge(ctx context.Context, before *chess.Position, uci string, 
 	if review.Loss(before, best, answer) <= goodEnough {
 		return &verdict{Correct: true}, nil
 	}
-	e, err := review.ExplainSlip(before, uci, &best, &answer)
+	e, err := review.ExplainSlip(before.Turn(), before, uci, &best, &answer)
 	if err != nil {
 		return nil, err
 	}

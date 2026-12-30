@@ -95,3 +95,27 @@ func Next(items []Item, seen map[Key]Progress, skip Key, now time.Time) (*Item, 
 	}
 	return &best, c
 }
+
+// Goal is how many positions make a good day.
+const Goal = 5
+
+type Today struct {
+	Done   int `json:"done"`
+	Goal   int `json:"goal"`
+	Streak int `json:"streak"` // days in a row with practice
+}
+
+// CountDays reads answers per local date. A day not yet practised does not
+// break the streak until it is over.
+func CountDays(answers map[string]int, now time.Time) Today {
+	t := Today{Done: answers[now.Format(time.DateOnly)], Goal: Goal}
+	d := now
+	if t.Done == 0 {
+		d = d.AddDate(0, 0, -1)
+	}
+	for answers[d.Format(time.DateOnly)] > 0 {
+		t.Streak++
+		d = d.AddDate(0, 0, -1)
+	}
+	return t
+}

@@ -24,13 +24,38 @@ let state: State | undefined;
 const rate = (g: Group) => (g.moves ? (100 * g.slips) / g.moves : 0);
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
-/** One sentence on what stands out, or that nothing does. */
-function finding(groups: Group[]): string {
+const lessons: Record<string, string> = {
+  'hangs-piece': 'keeping your pieces protected', 'loses-material': 'counting an exchange before you start it',
+  'misses-material': 'spotting material you can win', 'allows-tactic': 'seeing forks and pins coming',
+  'misses-tactic': 'finding forks and pins', 'allows-mate': 'keeping your king safe from mate', 'misses-mate': 'finding checkmates',
+};
+
+/** The group that stands out as worst, if one clearly does. */
+function standout(groups: Group[]) {
   const solid = groups.filter((g) => g.moves >= ENOUGH).sort((a, b) => rate(b) - rate(a));
-  if (solid.length < 2) return 'Not enough reviewed moves to compare yet.';
   const [worst] = solid;
   const best = solid[solid.length - 1];
-  if (rate(worst) < 1.3 * rate(best) || worst.slips < 10) return 'No clear difference.';
+  return solid.length > 1 && rate(worst) >= 1.3 * rate(best) && worst.slips >= 10 ? { worst, best } : undefined;
+}
+
+/** The one thing to work on, in a sentence or two. */
+function showTakeaway(r: Report) {
+  const top = r.causes.filter((c) => lessons[c.key]).sort((a, b) => b.count - a.count)[0];
+  const when = standout(r.phase);
+  $('#takeaway').replaceChildren(...(top?.count >= 5 ? [
+    h('h2', {}, `The best thing to work on is ${lessons[top.key]}.`),
+    h('p', {}, `It cost you ${top.count.toLocaleString()} times in ${r.reviewed.toLocaleString()} reviewed games.${when ? ` You slip most ${inWords[when.worst.key]}, so slow down there.` : ''}`),
+    h('div', { className: 'buttons' }, h('a', { className: 'button primary', href: `/practice/?theme=${top.key}` }, 'Practice this')),
+  ] : [h('h2', {}, "I'm still getting to know your game."), h('p', {}, 'Once more of your games are reviewed, I can tell you what to work on.')]));
+}
+
+/** One sentence on what stands out, or that nothing does. */
+function finding(groups: Group[]): string {
+  const solid = groups.filter((g) => g.moves >= ENOUGH);
+  if (solid.length < 2) return 'Not enough reviewed moves to compare yet.';
+  const found = standout(groups);
+  if (!found) return 'No clear difference.';
+  const { worst, best } = found;
   return `Most often ${inWords[worst.key]}, least ${inWords[best.key]}.`;
 }
 
@@ -68,10 +93,11 @@ function show(r: Report) {
   $('#report').hidden = !r.games;
   $('#empty').hidden = !!r.games;
   if (!r.games) return;
+  showTakeaway(r);
   const score = r.games ? (r.wins + r.draws / 2) / r.games : 0;
   $('#totals').replaceChildren(
-    total('Score', r.games ? percent(score) : '–', `${r.wins}–${r.draws}–${r.losses} in ${r.games.toLocaleString()} games`),
-    total('Average accuracy', r.accuracy === null ? '–' : r.accuracy.toFixed(1), `${r.reviewed.toLocaleString()} reviewed games`),
+    total('Games won', percent(r.wins / r.games), `${r.wins.toLocaleString()} of ${r.games.toLocaleString()} games`),
+    total('Average accuracy', r.accuracy === null ? '–' : `${Math.round(r.accuracy)}%`, `${r.reviewed.toLocaleString()} reviewed games`),
     total('Winning positions won', conversion(r.winning), `${r.winning.good} of ${r.winning.games} games`),
     total('Losing positions saved', conversion(r.losing), `${r.losing.good} of ${r.losing.games} games`));
 
@@ -102,7 +128,7 @@ function showCoverage() {
   $('#coverage-text').textContent = text + (state.engineError || (state.auto.on && autoStatus(state) ? autoStatus(state) : waiting.length
     ? `Reviewing now, ${waiting.length} to go.`
     : failed ? `${failed} could not be reviewed; see the game list.`
-    : report.reviewed === report.games ? 'Nothing left to do.' : 'More reviews make the patterns below more reliable.'));
+    : report.reviewed === report.games ? 'Nothing left to do.' : 'More reviews make this page more reliable.'));
   const progress = $<HTMLProgressElement>('#coverage-bar');
   const running = waiting.find((j) => j.state === 'running');
   progress.hidden = !waiting.length;
@@ -134,7 +160,6 @@ async function poll() {
     const before = state;
     state = await api<State>('/state');
     if (!state.username) return location.replace('/games/');
-    $('#heading').textContent = `${state.username}'s patterns`;
     const finished = before?.jobs.some((j) => j.state !== 'failed' && !state!.jobs.some((k) => k.gameId === j.gameId));
     if (!before || finished || before.username !== state.username || (before.sync.running && !state.sync.running)) await load();
     showCoverage();
@@ -160,5 +185,6 @@ more.addEventListener('click', async () => {
 });
 filters.addEventListener('submit', (e) => e.preventDefault());
 filters.addEventListener('change', load);
+$('#reset').addEventListener('click', () => { filters.reset(); load(); });
 
 poll();

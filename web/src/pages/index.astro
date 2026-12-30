@@ -8,16 +8,19 @@ import Base from '../layouts/Base.astro';
 ---
 <Base title="Chess review" current="home">
   <main>
-    <h1>Chess review</h1>
+    <h1 id="hello">Hello</h1>
     <p id="error" class="error" role="alert"></p>
     <div id="home" hidden>
-      <section id="latest" class="panel">
+      <section id="latest">
+        <div class="coach">
+          <img src="/knight.svg" alt="" />
+          <div class="bubble" id="latest-text"></div>
+        </div>
         <a id="board-link" class="board-box" hidden><div id="board"></div></a>
-        <div id="latest-text"></div>
       </section>
       <div class="side">
-        <section id="practice" class="panel"></section>
-        <section id="hanging" class="panel"></section>
+        <section id="practice" class="panel pad"></section>
+        <section id="hanging" class="panel pad"></section>
       </div>
     </div>
     <p id="auto" class="muted"></p>

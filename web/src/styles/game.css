@@ -1,54 +1,44 @@
-main { max-width: 80rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
-header { margin-bottom: 1rem; }
-.pad { padding: 0.875rem 1rem; }
-.row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.625rem 0; }
+main { max-width: 80rem; }
+header { margin-bottom: 0.75rem; }
 
-#layout { display: grid; grid-template-columns: minmax(0, 1fr) 25rem; gap: 1.25rem; align-items: start; }
+#layout { display: grid; grid-template-columns: minmax(0, 1fr) 28rem; gap: 1.75rem; align-items: start; }
 /* The board is as wide as fits, but never taller than the window allows. */
-.play { --bar: 1.75rem; width: 100%; max-width: max(20rem, calc(100vh - 20rem)); justify-self: center; }
-.notes { display: grid; gap: 0.75rem; min-width: 0; }
+.play { --bar: 1rem; width: 100%; max-width: max(20rem, calc(100vh - 19rem)); justify-self: center; }
+.notes { display: grid; gap: 1rem; min-width: 0; }
 
 .player { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0 0.375rem calc(var(--bar) + 0.5rem); }
 .player strong { overflow-wrap: anywhere; }
-.player .clock { margin-left: auto; padding: 0 0.5rem; border-radius: 4px; background: var(--panel); border: 1px solid var(--line); }
-.piece { width: 0.875rem; height: 0.875rem; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
-.piece.white { background: #fff; }
-.piece.black { background: #1b222a; }
-
+.player .clock { margin-left: auto; padding: 0 0.625rem; border-radius: 8px; background: var(--panel); font-variant-numeric: tabular-nums; }
 .board-row { display: flex; gap: 0.5rem; }
-#evalbar { width: var(--bar); flex: none; position: relative; background: #333e49; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
+#evalbar { width: var(--bar); flex: none; position: relative; background: #3d5753; border-radius: 8px; overflow: hidden; }
 #evalfill { position: absolute; inset: auto 0 0 0; height: 50%; background: #fff; transition: height 0.25s; }
 #evalbar.flipped #evalfill { inset: 0 0 auto 0; }
-#evaltext { position: absolute; left: 0; right: 0; text-align: center; font-size: 0.625rem; font-weight: 650; line-height: 1.6; }
+#evaltext { position: absolute; left: 0; right: 0; text-align: center; font-size: 0.5625rem; font-weight: 800; line-height: 1.8; }
 
-.controls { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0.25rem 0 0.75rem calc(var(--bar) + 0.5rem); }
-#slip { margin-left: auto; }
+.controls { display: flex; gap: 0.5rem; margin: 0.375rem 0 0 calc(var(--bar) + 0.5rem); }
+.controls button { min-width: 3.25rem; min-height: 3rem; }
+#guide { flex: 1; }
+#layout:not(.detailed) .engine, #layout:not(.detailed) .idea .pv { display: none; }
 
-#graph { margin: 0; position: relative; cursor: pointer; }
-#graph svg { display: block; width: 100%; height: 6.5rem; border-radius: 7px; background: var(--chart-black); touch-action: pan-y; }
+#graph { margin: 0; padding: 0.875rem 1.125rem 1.125rem; position: relative; }
+#graph figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin-bottom: 0.5rem; font-weight: 800; }
+#graph figcaption span { font-weight: 500; font-size: 0.875rem; }
+.plot { cursor: pointer; }
+#graph svg { display: block; width: 100%; height: 6.5rem; border-radius: 10px; background: var(--chart-black); touch-action: pan-y; }
 #graph .area { fill: var(--chart-white); }
 #graph .half { stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
-#graph .now { stroke: var(--accent); stroke-width: 2; }
+#graph .now { stroke: var(--sun); stroke-width: 3; }
 #graph .hover { stroke: var(--muted); stroke-width: 1; }
 #graph circle { stroke: var(--panel); stroke-width: 2; }
-#tip { position: absolute; bottom: calc(100% + 6px); padding: 0.25rem 0.5rem; font-size: 0.8125rem; white-space: nowrap; pointer-events: none; z-index: 3; }
+#tip { position: absolute; bottom: calc(6.5rem + 1.5rem); padding: 0.25rem 0.625rem; border-radius: 8px; background: var(--ink); color: var(--page); font-size: 0.875rem; white-space: nowrap; pointer-events: none; z-index: 3; }
 
-#coach { min-height: 15rem; }
-#coach .headline { display: flex; align-items: center; gap: 0.5rem; font-size: 1.125rem; font-weight: 650; }
-#coach .headline .mark { width: 1.75rem; height: 1.75rem; font-size: 0.9375rem; }
-#coach .eval { margin-left: auto; font-weight: 600; }
-#coach p { margin-top: 0.375rem; }
-#coach > button { margin-top: 0.5rem; }
-
-.idea { margin-top: 0.75rem; padding-top: 0.625rem; border-top: 1px solid var(--line); }
-.idea h3 { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.875rem; font-weight: 650; }
-.idea h3 i { width: 0.875rem; height: 0.25rem; border-radius: 2px; }
-.idea .red { background: #b3261e; }
-.idea .green { background: #2f7d3b; }
-#coach .idea p { margin: 0.125rem 0 0.25rem; }
-.idea .pv { display: flex; flex-wrap: wrap; margin-left: -0.25rem; }
-.idea .pv button { min-height: 1.625rem; padding: 0 0.25rem; border-color: transparent; background: none; font-weight: 400; font-size: 0.875rem; }
-.idea .pv button[aria-current] { background: var(--selected); }
+#coach .headline { display: flex; align-items: center; gap: 0.625rem; font-size: 1.25rem; font-weight: 800; line-height: 1.3; }
+#coach .headline .mark { width: 2rem; height: 2rem; font-size: 1.0625rem; }
+#coach .kicker { display: flex; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.25rem; color: var(--muted); font-size: 0.9375rem; font-weight: 700; }
+#coach p { margin-top: 0.5rem; }
+.standing { display: inline-block; margin-top: 0.75rem; padding: 0.125rem 0.75rem; border-radius: 99px; background: var(--sunken); font-size: 0.9375rem; font-weight: 700; }
+.standing.up { background: light-dark(#d3eed9, #1f4a2d); color: light-dark(#1d5e2f, #a5e6b3); }
+.standing.down { background: light-dark(#fbdedb, #552724); color: light-dark(#8f1d17, #ffbdb6); }
 
 #lines { overflow: hidden; }
 #lines > div { display: flex; gap: 0.625rem; padding: 0.375rem 1rem; font-size: 0.875rem; }
@@ -57,16 +47,16 @@ header { margin-bottom: 1rem; }
 #lines .pv { height: 1.625rem; overflow: hidden; }
 #lines button { min-height: 1.5rem; padding: 0 0.25rem; border-color: transparent; background: none; font-weight: 400; }
 
-#moves { height: 18rem; overflow-y: auto; padding: 0.375rem 0; position: relative; }
+#moves { height: 15rem; overflow-y: auto; padding: 0.375rem 0; position: relative; }
 .pair { display: grid; grid-template-columns: 3rem 1fr 1fr; align-items: center; padding-right: 0.5rem; }
 .pair > span:first-child { padding-left: 1rem; font-size: 0.875rem; }
 .pair button {
-  display: flex; align-items: center; gap: 0.375rem; min-height: 1.875rem; padding: 0 0.5rem;
+  display: flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; padding: 0 0.625rem;
   border-color: transparent; background: none; text-align: left; min-width: 0;
 }
 .pair button[aria-current] { background: var(--selected); }
 .pair button .mark { width: 1.125rem; height: 1.125rem; font-size: 0.625rem; }
-.pair button small { margin-left: auto; font-weight: 400; color: var(--muted); }
+.pair button small { font-size: 0.8125rem; margin-left: auto; font-weight: 400; color: var(--muted); }
 .end { padding: 0.5rem 1rem; }
 
 #summary table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -76,17 +66,19 @@ header { margin-bottom: 1rem; }
 #summary tbody th { text-align: left; }
 #summary tbody th > span { display: inline-flex; align-items: center; gap: 0.5rem; }
 #summary .big td { font-size: 1.5rem; font-weight: 700; padding: 0.25rem 0 0.5rem; }
-#summary td button { min-height: 1.75rem; min-width: 2.5rem; padding: 0; border-color: transparent; background: none; font-weight: 650; }
+#summary td button { min-height: 1.75rem; min-width: 2.5rem; padding: 0; border-color: transparent; background: none; font-weight: 800; }
 #summary td button:hover { background: var(--selected); }
 #summary p { margin-top: 0.625rem; font-size: 0.875rem; }
 
+#details { justify-self: center; }
+
 @media (max-width: 62rem) {
-  #layout { grid-template-columns: minmax(0, 1fr); }
+  #layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .play { max-width: 36rem; }
 }
-@media (max-width: 40rem) {
-  .play { --bar: 1.5rem; }
-  main { padding-inline: 0.625rem; }
+@media (max-width: 44rem) {
+  .play { --bar: 0.625rem; }
+  header { margin-bottom: 0.25rem; }
+  .player { padding-block: 0.25rem; }
   .controls { margin-left: 0; }
-  .controls button { min-width: 2.75rem; min-height: 2.75rem; }
 }

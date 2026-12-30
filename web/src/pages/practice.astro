@@ -7,27 +7,39 @@ import '../styles/game.css';
 import '../styles/practice.css';
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Practice" current="practice" wide>
+<Base title="Practice" current="practice">
   <main>
     <header>
-      <h1>Practice your own mistakes</h1>
-      <p id="counts" class="muted"></p>
-      <select id="theme-filter" aria-label="Kind of mistake"><option value="">All mistakes</option></select>
+      <div>
+        <h1>Daily practice</h1>
+        <p class="muted">Puzzles made from your own games.</p>
+      </div>
+      <div id="today"></div>
     </header>
     <p id="error" class="error" role="alert"></p>
-    <div id="done" class="panel pad" hidden>
-      <h2 id="done-title"></h2>
-      <p id="done-text" class="muted"></p>
-      <p><a href="/patterns/">Go to patterns</a></p>
+    <div id="done" class="coach" hidden>
+      <img src="/knight.svg" alt="" />
+      <div class="bubble">
+        <h2 id="done-title"></h2>
+        <p id="done-text"></p>
+        <div class="buttons"><a class="button" href="/games/">Look at your games</a></div>
+      </div>
     </div>
     <div id="layout" hidden>
       <section class="play" aria-label="Board">
         <div class="board-box"><div id="board"></div></div>
       </section>
       <section class="notes">
-        <div id="coach" class="panel pad" aria-live="polite"></div>
+        <div class="coach" id="knight">
+          <img src="/knight.svg" alt="" />
+          <div id="coach" class="bubble" aria-live="polite"></div>
+        </div>
       </section>
     </div>
+    <footer id="footer" hidden>
+      <label>Work on <select id="theme-filter"><option value="">everything</option></select></label>
+      <p id="counts" class="muted"></p>
+    </footer>
   </main>
 </Base>
 

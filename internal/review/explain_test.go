@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/corentings/chess/v2"
+
 	"github.com/nitai-b/chess-review/internal/engine"
 )
 
@@ -19,7 +21,7 @@ func TestExplainSlip(t *testing.T) {
 		{"piece put where it can be taken", "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", "f3g5",
 			line(20, "Nc3 Nf6 d3 a6"), line(-400, "Qxg5 O-O Qh4 Nc3 Nf6"), Hangs, "Puts the knight on g5, where nothing defends it.", "After Nc3, White is about level."},
 		{"threat ignored", "rnbqk2r/ppp2ppp/8/3nP3/1b6/2P5/PP2BPPP/RNBQK1NR b KQkq - 0 6", "e8g8",
-			line(100, "Be7 Nf3 Nc6 Qb3"), line(400, "cxb4 Nc6 Nf3 Be6"), Hangs, "Ignores the threat to the bishop on b4.", "Be7 saves the bishop on b4."},
+			line(100, "Be7 Nf3 Nc6 Qb3"), line(400, "cxb4 Nc6 Nf3 Be6"), Hangs, "Ignores the threat to the bishop on b4.", "Be7 saves the bishop on b4, and Black is slightly worse."},
 		{"defender moves away", "rn2k3/pp1b3p/4pp1n/1pR3B1/3PqNp1/2P5/PP3PPP/R2Q2K1 w q - 2 19", "c5c7",
 			line(500, "Bxh6 Nc6 d5"), line(-300, "fxg5 Nd3 Na6"), Hangs, "Stops defending the bishop on g5.", "Bxh6 takes the undefended knight on h6."},
 		{"fork allowed", "5k2/pp5R/2b1p3/1p3n2/2nP1p2/2P2P2/PP1q2KP/4RQ2 w - - 7 33", "e1e2",
@@ -31,7 +33,7 @@ func TestExplainSlip(t *testing.T) {
 		{"back rank mate missed", "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "a1a7",
 			mate(1, "Ra8#"), line(500, "Kf8"), MissesMate, "Misses mate in 1 with Ra8#.", "Ra8# is checkmate."},
 	} {
-		e, err := ExplainSlip(position(t, c.fen), c.move, c.best, c.reply)
+		e, err := ExplainSlip(chess.NoColor, position(t, c.fen), c.move, c.best, c.reply)
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -60,5 +62,21 @@ func TestBackRank(t *testing.T) {
 	}
 	if backRank(position(t, "R5k1/5pp1/7p/8/8/8/8/6RK b - - 0 1")) {
 		t.Error("the king has h7")
+	}
+}
+
+func TestVoice(t *testing.T) {
+	p := position(t, "rnbqkbnr/ppp2p2/4p2p/3pP1p1/3P4/3B1N2/PPP2PPP/RNBQK2R b KQkq - 1 5")
+	best := &Line{Score: engine.Score{CP: 110}, SAN: strings.Fields("c5 c3 Nc6 h3")}
+	reply := &Line{Score: engine.Score{CP: 420}, SAN: strings.Fields("Bg6+ Ke7 h4 Bg7")}
+	for you, want := range map[chess.Color][2]string{
+		chess.NoColor: {"Black goes from", "After c5, Black is"},
+		chess.Black:   {"You go from", "After c5, you are"},
+		chess.White:   {"Your opponent goes from", "After c5, your opponent is"},
+	} {
+		e, err := ExplainSlip(you, p, "f7f6", best, reply)
+		if err != nil || !strings.HasPrefix(e.Note, want[0]) || !strings.HasPrefix(e.Better.Text, want[1]) {
+			t.Errorf("%v: %q %q %v", you, e.Note, e.Better.Text, err)
+		}
 	}
 }
