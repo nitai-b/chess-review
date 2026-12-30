@@ -83,7 +83,7 @@ var ErrNotFound = errors.New("not found")
 type Store struct{ db *sql.DB }
 
 func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=secure_delete(1)&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
@@ -563,5 +563,16 @@ func (s *Store) AddChat(ctx context.Context, gameID int64, ply int, question, an
 
 func (s *Store) ClearChat(ctx context.Context, gameID int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM chat WHERE game_id = ?`, gameID)
+	return err
+}
+
+// ChatCount is how many games have a conversation.
+func (s *Store) ChatCount(ctx context.Context) (n int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT game_id) FROM chat`).Scan(&n)
+	return n, err
+}
+
+func (s *Store) ClearChats(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM chat`)
 	return err
 }

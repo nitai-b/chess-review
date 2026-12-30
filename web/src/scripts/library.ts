@@ -205,5 +205,19 @@ filters.addEventListener('input', (e) => {
   typing = window.setTimeout(loadGames, (e.target as HTMLElement).tagName === 'INPUT' ? 250 : 0);
 });
 
+function showChats({ count }: { count: number }) {
+  $('#chats').hidden = !count;
+  $('#chats-text').textContent = `${count} saved ${count === 1 ? 'chat' : 'chats'}. To delete just one, open its game.`;
+}
+$('#chats-clear').addEventListener('click', async () => {
+  if (!confirm('Delete all your chats? This cannot be undone.')) return;
+  try {
+    showChats(await api('/chats', { method: 'DELETE' }));
+  } catch (e) {
+    $('#chats-error').textContent = message(e);
+  }
+});
+api<{ count: number }>('/chats').then(showChats, () => {}); // only a convenience
+
 await poll();
 if (location.hash === '#background') $('#background').scrollIntoView(); // it was hidden at first

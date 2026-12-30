@@ -85,7 +85,8 @@ test games they were usually within about 10 points, and up to 21 apart in games
 The chat runs the `claude` program you installed, as you. Questions count towards your own Claude
 plan or API key, and the app never sees or stores your sign-in. Claude gets the game, its review and
 your question. It has one tool, which checks moves with Stockfish through this app, and no access to
-files, commands, the web or your Claude Code settings. Chats are kept in the app's database.
+files, commands, the web or your Claude Code settings. Chats are kept in the app's database
+until you delete them, one at a time in the game or all at once at the bottom of the Games page.
 
 `-chat-model` picks the model (`sonnet` by default). Anyone who can open the app can ask questions on
 your plan, so only share it with people you trust. If you want to offer the app to others as a

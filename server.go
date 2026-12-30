@@ -56,6 +56,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/games/{id}/chat", s.chat)
 	mux.HandleFunc("POST /api/games/{id}/chat", s.ask)
 	mux.HandleFunc("DELETE /api/games/{id}/chat", s.clearChat)
+	mux.HandleFunc("GET /api/chats", s.chatCount)
+	mux.HandleFunc("DELETE /api/chats", s.clearChats)
 	mux.HandleFunc("POST /mcp/{id}", s.tools)
 	mux.HandleFunc("GET /mcp/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
 	mux.HandleFunc("POST /api/eval", s.eval)
