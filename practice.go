@@ -11,6 +11,7 @@ import (
 	"github.com/corentings/chess/v2"
 
 	"github.com/nitai-b/chess-review/internal/patterns"
+	"github.com/nitai-b/chess-review/internal/play"
 	"github.com/nitai-b/chess-review/internal/practice"
 	"github.com/nitai-b/chess-review/internal/review"
 	"github.com/nitai-b/chess-review/internal/store"
@@ -22,34 +23,62 @@ const goodEnough = 0.05
 
 // puzzle is a position from a game where the player went wrong.
 type puzzle struct {
-	GameID   int64  `json:"gameId"`
-	Ply      int    `json:"ply"`
-	FEN      string `json:"fen"`
-	LastMove string `json:"lastMove,omitempty"` // UCI
-	Color    string `json:"color"`
-	Number   int    `json:"number"`
-	Played   string `json:"played"`
-	Opponent string `json:"opponent"`
-	EndTime  int64  `json:"endTime"`
-	Streak   int    `json:"streak"`
-	Attempts int    `json:"attempts"`
+	GameID    int64  `json:"gameId"`
+	Ply       int    `json:"ply"`
+	FEN       string `json:"fen"`
+	LastMove  string `json:"lastMove,omitempty"` // UCI
+	Color     string `json:"color"`
+	Number    int    `json:"number"`
+	Played    string `json:"played"`
+	TakenBack bool   `json:"takenBack"` // tried against the computer, but not played
+	Opponent  string `json:"opponent"`
+	EndTime   int64  `json:"endTime"`
+	Streak    int    `json:"streak"`
+	Attempts  int    `json:"attempts"`
 }
 
-// mistakes lists the positions to practise, newest game first.
-func mistakes(results []store.Result, digests map[int64]*patterns.Digest, theme review.Cause) []practice.Item {
+// mistakes lists the positions to practise, newest game first. Blunders that
+// were taken back after a warning count as well.
+func mistakes(results []store.Result, digests map[int64]*patterns.Digest, tries map[int64][]play.Try, theme review.Cause) []practice.Item {
 	var items []practice.Item
 	for _, g := range results {
 		d := digests[g.ID]
 		if d == nil {
 			continue
 		}
+		have := map[int]bool{}
 		for _, slip := range d.Slips() {
+			have[slip.Ply] = true
 			if theme == "" || theme == slip.Cause {
 				items = append(items, practice.Item{Key: practice.Key{GameID: g.ID, Ply: slip.Ply}, Loss: slip.Loss})
 			}
 		}
+		for _, t := range tries[g.ID] {
+			if !have[t.Ply] && t.Ply <= d.Plies() && (theme == "" || theme == t.Cause) {
+				items = append(items, practice.Item{Key: practice.Key{GameID: g.ID, Ply: t.Ply}, Loss: t.Loss})
+			}
+			have[t.Ply] = true
+		}
 	}
 	return items
+}
+
+// lesson is a game's review for practising one position. If the mistake made
+// there was taken back, it takes the place of the move that was played.
+func (s *Server) lesson(ctx context.Context, id int64, ply int) (r *review.Review, takenBack bool, err error) {
+	if r, err = s.store.Review(ctx, id); err != nil || ply < 1 || ply > len(r.Moves) || patterns.IsSlip(r.Moves[ply-1].Class) {
+		return r, false, err
+	}
+	tries, err := s.store.Tries(ctx)
+	for _, t := range tries[id] {
+		if t.Ply == ply {
+			m := &r.Moves[ply-1]
+			*m = review.Move{SAN: t.SAN, UCI: t.UCI, Color: m.Color, Number: m.Number, Class: review.Blunder, Loss: t.Loss}
+			r.Positions[ply] = review.Position{FEN: t.FEN, Score: t.Reply.Score, Lines: []review.Line{t.Reply}}
+			return r, true, err
+		}
+	}
+	return r, false, err
 }
 
 // history loads the player's games with the digests of the reviewed ones.
@@ -88,7 +117,12 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := r.URL.Query()
-	items := mistakes(results, digests, review.Cause(q.Get("theme")))
+	tries, err := s.store.Tries(ctx)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	items := mistakes(results, digests, tries, review.Cause(q.Get("theme")))
 	var skip practice.Key
 	skip.GameID, _ = strconv.ParseInt(q.Get("skipGame"), 10, 64)
 	skip.Ply, _ = strconv.Atoi(q.Get("skipPly"))
@@ -98,7 +132,7 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rev, err := s.store.Review(ctx, item.GameID)
+	rev, takenBack, err := s.lesson(ctx, item.GameID, item.Ply)
 	if err != nil {
 		fail(w, err)
 		return
@@ -106,7 +140,7 @@ func (s *Server) nextPractice(w http.ResponseWriter, r *http.Request) {
 	g := results[slices.IndexFunc(results, func(g store.Result) bool { return g.ID == item.GameID })]
 	m := rev.Moves[item.Ply-1]
 	p := puzzle{
-		GameID: item.GameID, Ply: item.Ply, FEN: rev.Positions[item.Ply-1].FEN, Color: m.Color, Number: m.Number, Played: m.SAN,
+		GameID: item.GameID, Ply: item.Ply, FEN: rev.Positions[item.Ply-1].FEN, Color: m.Color, Number: m.Number, Played: m.SAN, TakenBack: takenBack,
 		Opponent: g.Opponent, EndTime: g.EndTime, Streak: seen[item.Key].Streak, Attempts: seen[item.Key].Attempts,
 	}
 	if item.Ply > 1 {
@@ -141,7 +175,7 @@ func (s *Server) answerPractice(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Bad position.")
 		return
 	}
-	rev, err := s.store.Review(ctx, id)
+	rev, _, err := s.lesson(ctx, id, ply)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		fail(w, err)
 		return
@@ -212,7 +246,7 @@ func (s *Server) judge(ctx context.Context, before *chess.Position, uci string, 
 		if s.engineError != "" {
 			return nil, errors.New(s.engineError)
 		}
-		lines, err := s.explorer.Analyse(ctx, after.String(), 1)
+		lines, err := s.explorer.Analyse(ctx, after.String(), presets["standard"], 1)
 		if err != nil {
 			return nil, err
 		}

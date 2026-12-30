@@ -241,7 +241,7 @@ function renderPlayers() {
   const show = (el: HTMLElement, color: 'white' | 'black') => {
     const clock = clockFor(color);
     el.replaceChildren(
-      h('span', { className: `piece ${color}` }), h('strong', {}, game[color].name), h('span', { className: 'muted' }, game[color].rating),
+      h('span', { className: `piece ${color}` }), h('strong', {}, game[color].name), h('span', { className: 'muted' }, game[color].rating || ''),
       clock !== undefined && !branchAt ? h('span', { className: 'clock' }, formatClock(clock)) : '');
   };
   show($('#bottom'), orientation);
@@ -505,7 +505,7 @@ try {
   $('#title').textContent = document.title = result();
   $('#subtitle').replaceChildren(
     [`By ${formatReason(g.reason)}`, formatDate(g.endTime), formatTimeControl(g.timeControl), g.opening].filter(Boolean).join(', '), ' ',
-    h('a', { href: g.url, target: '_blank', rel: 'noreferrer' }, 'Open on chess.com'));
+    g.url.startsWith('http') ? h('a', { href: g.url, target: '_blank', rel: 'noreferrer' }, 'Open on chess.com') : '');
   $('#layout').hidden = false;
   ply = Math.max(0, Math.min(fens.length - 1, Number(params.get('ply')) || 0));
   if (state.engineError) {

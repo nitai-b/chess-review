@@ -31,13 +31,18 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	_, counts := practice.Next(mistakes(results, digests, ""), seen, practice.Key{}, time.Now())
+	tries, err := s.store.Tries(ctx)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	_, counts := practice.Next(mistakes(results, digests, tries, ""), seen, practice.Key{}, time.Now())
 	today, err := s.store.PracticeDays(ctx, time.Now())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	out := map[string]any{"practice": counts, "today": today, "hanging": patterns.Hanging(results, digests)}
+	out := map[string]any{"practice": counts, "today": today, "hanging": patterns.Hanging(online(results), digests)}
 	if len(results) > 0 {
 		g, err := s.store.Game(ctx, results[0].ID)
 		if err != nil {
@@ -49,6 +54,17 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		out["latest"] = g
 	}
 	reply(w, out)
+}
+
+// online leaves out the games against the computer, which would skew habits.
+func online(results []store.Result) []store.Result {
+	var out []store.Result
+	for _, r := range results {
+		if !r.Computer {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // worst finds the player's costliest slip, or nil if there is none.

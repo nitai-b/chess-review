@@ -1,0 +1,61 @@
+---
+import '@lichess-org/chessground/assets/chessground.base.css';
+import '@lichess-org/chessground/assets/chessground.brown.css';
+import '@lichess-org/chessground/assets/chessground.cburnett.css';
+import '../styles/board.css';
+import '../styles/game.css';
+import '../styles/play.css';
+import Base from '../layouts/Base.astro';
+---
+<Base title="Play" current="play">
+  <main>
+    <header>
+      <h1>Play the computer</h1>
+      <p id="against" class="muted"></p>
+    </header>
+    <p id="error" class="error" role="alert"></p>
+
+    <form id="setup" class="panel" hidden>
+      <fieldset>
+        <legend>How strong?</legend>
+        <div id="levels"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Warn me before a blunder</legend>
+        <div class="choices">
+          <label><input type="radio" name="warnings" value="-1" checked /><span>Every time</span></label>
+          <label><input type="radio" name="warnings" value="3" /><span>3 times</span></label>
+          <label><input type="radio" name="warnings" value="0" /><span>Never</span></label>
+        </div>
+        <p class="muted">Real games don't warn you, so try fewer once you need them less.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Your color</legend>
+        <div class="choices">
+          <label><input type="radio" name="color" value="random" checked /><span>Surprise me</span></label>
+          <label><input type="radio" name="color" value="white" /><span><i class="piece white"></i>White</span></label>
+          <label><input type="radio" name="color" value="black" /><span><i class="piece black"></i>Black</span></label>
+        </div>
+      </fieldset>
+      <button class="primary">Start the game</button>
+    </form>
+
+    <div id="layout" hidden>
+      <section class="play" aria-label="Board">
+        <div class="board-box"><div id="board"></div></div>
+      </section>
+      <section class="notes">
+        <div class="coach" id="knight">
+          <img src="/knight.svg" alt="" />
+          <div id="coach" class="bubble" aria-live="polite"></div>
+        </div>
+        <div id="moves" class="panel" tabindex="0" aria-label="Moves"></div>
+        <button id="resign">Resign</button>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/play';
+</script>

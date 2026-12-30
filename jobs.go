@@ -347,19 +347,20 @@ func (r *Reviewer) review(ctx context.Context, job *Job, engines []*engine.Engin
 // Explorer answers one-off questions about positions with a single engine,
 // which it shuts down when nobody has asked for a while.
 type Explorer struct {
-	path string
-	turn chan struct{} // holds a token while the engine is free
-	e    *engine.Engine
-	idle *time.Timer
+	path   string
+	forget bool          // start every search with an empty memory
+	turn   chan struct{} // holds a token while the engine is free
+	e      *engine.Engine
+	idle   *time.Timer
 }
 
-func NewExplorer(path string) *Explorer {
-	x := &Explorer{path: path, turn: make(chan struct{}, 1)}
+func NewExplorer(path string, forget bool) *Explorer {
+	x := &Explorer{path: path, forget: forget, turn: make(chan struct{}, 1)}
 	x.turn <- struct{}{}
 	return x
 }
 
-func (x *Explorer) Analyse(ctx context.Context, fen string, lines int) ([]engine.Line, error) {
+func (x *Explorer) Analyse(ctx context.Context, fen string, nodes, lines int) ([]engine.Line, error) {
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -377,7 +378,14 @@ func (x *Explorer) Analyse(ctx context.Context, fen string, lines int) ([]engine
 		x.e = e
 	}
 	x.idle = time.AfterFunc(2*time.Minute, x.Close)
-	out, err := x.e.Analyse(ctx, fen, nil, 500_000, lines)
+	var out []engine.Line
+	var err error
+	if x.forget {
+		err = x.e.NewGame()
+	}
+	if err == nil {
+		out, err = x.e.Analyse(ctx, fen, nil, nodes, lines)
+	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		x.e.Close()
 		x.e = nil
