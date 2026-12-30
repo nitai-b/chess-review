@@ -62,5 +62,14 @@ test games they were usually within about 10 points, and up to 21 apart in games
 - `sync.go` imports, `jobs.go` review queue, `server.go` HTTP API
 - `web/` Astro site, embedded into the binary
 
-The board is [chessground](https://github.com/lichess-org/chessground), which is GPL-3.0. That
-does not matter for personal use, but giving the app to others means following that license.
+## License
+
+Copyright (C) 2026 nitai-b. Free software under the GNU General Public License, version 3 or
+any later version; see [LICENSE](LICENSE).
+
+The board is [chessground](https://github.com/lichess-org/chessground) (GPL-3.0-or-later), which
+is built into the app. [Stockfish](https://github.com/official-stockfish/Stockfish) (GPL-3.0) is
+not part of this repository: `make engine` downloads the official release, and the app runs it as
+a separate program.
+
+This project is not affiliated with chess.com or Lichess.
