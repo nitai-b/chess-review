@@ -43,7 +43,7 @@ CREATE INDEX IF NOT EXISTS games_white ON games (white, end_time);
 CREATE INDEX IF NOT EXISTS games_black ON games (black, end_time);
 CREATE TABLE IF NOT EXISTS reviews (
 	game_id INTEGER PRIMARY KEY REFERENCES games (id),
-	created_at INTEGER NOT NULL,
+	created_at INTEGER NOT NULL, -- nanoseconds, so every new review differs
 	white_accuracy REAL NOT NULL,
 	black_accuracy REAL NOT NULL,
 	opening TEXT NOT NULL,
@@ -204,11 +204,13 @@ type Filter struct {
 	Color     string // white or black
 	Opponent  string
 	Reviewed  string // yes or no
+	Since     int64  // earliest end time, or 0
 	Limit     int
 	Offset    int
 }
 
-func (s *Store) Games(ctx context.Context, f Filter) (games []Game, total int, err error) {
+// from builds the FROM and WHERE clauses that select the filtered games.
+func (f Filter) from() (string, []any) {
 	where := []string{`(g.white = ? OR g.black = ?)`}
 	args := []any{f.Username, f.Username}
 	add := func(cond string, a ...any) {
@@ -241,7 +243,14 @@ func (s *Store) Games(ctx context.Context, f Filter) (games []Game, total int, e
 	case "no":
 		add(`r.game_id IS NULL`)
 	}
-	from := ` FROM games g LEFT JOIN reviews r ON r.game_id = g.id WHERE ` + strings.Join(where, " AND ")
+	if f.Since > 0 {
+		add(`g.end_time >= ?`, f.Since)
+	}
+	return ` FROM games g LEFT JOIN reviews r ON r.game_id = g.id WHERE ` + strings.Join(where, " AND "), args
+}
+
+func (s *Store) Games(ctx context.Context, f Filter) (games []Game, total int, err error) {
+	from, args := f.from()
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
@@ -278,6 +287,67 @@ func (s *Store) Game(ctx context.Context, id int64) (Game, error) {
 	return g, err
 }
 
+// Result is the outline of a game from the filtered player's side.
+type Result struct {
+	ID          int64
+	EndTime     int64
+	TimeControl string
+	White       bool
+	Opponent    string
+	Points      float64  // 1, 0.5 or 0
+	Opening     string   // chess.com's name
+	Accuracy    *float64 // nil without a review
+	ReviewedAt  int64
+}
+
+// Results returns every game that matches the filter, newest first. It leaves
+// Limit and Offset aside.
+func (s *Store) Results(ctx context.Context, f Filter) ([]Result, error) {
+	from, args := f.from()
+	rows, err := s.db.QueryContext(ctx, `SELECT g.id, g.end_time, g.time_control, g.white, g.black, g.outcome, g.opening,
+		r.white_accuracy, r.black_accuracy, COALESCE(r.created_at, 0)`+from+` ORDER BY g.end_time DESC, g.id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Result
+	for rows.Next() {
+		var r Result
+		var white, black, outcome string
+		var whiteAcc, blackAcc *float64
+		if err := rows.Scan(&r.ID, &r.EndTime, &r.TimeControl, &white, &black, &outcome, &r.Opening, &whiteAcc, &blackAcc, &r.ReviewedAt); err != nil {
+			return nil, err
+		}
+		r.White = strings.EqualFold(white, f.Username)
+		r.Opponent, r.Accuracy = white, blackAcc
+		if r.White {
+			r.Opponent, r.Accuracy = black, whiteAcc
+		}
+		switch {
+		case outcome == "1/2-1/2":
+			r.Points = 0.5
+		case (outcome == "1-0") == r.White:
+			r.Points = 1
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// Review loads one stored review.
+func (s *Store) Review(ctx context.Context, id int64) (*review.Review, error) {
+	var body string
+	err := s.db.QueryRowContext(ctx, `SELECT body FROM reviews WHERE game_id = ?`, id).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r review.Review
+	return &r, json.Unmarshal([]byte(body), &r)
+}
+
 func (s *Store) SaveReview(ctx context.Context, id int64, r *review.Review) error {
 	body, err := json.Marshal(r)
 	if err != nil {
@@ -288,6 +358,6 @@ func (s *Store) SaveReview(ctx context.Context, id int64, r *review.Review) erro
 		opening = r.Opening.Name
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT OR REPLACE INTO reviews VALUES (?,?,?,?,?,?)`,
-		id, time.Now().Unix(), r.White.Accuracy, r.Black.Accuracy, opening, string(body))
+		id, time.Now().UnixNano(), r.White.Accuracy, r.Black.Accuracy, opening, string(body))
 	return err
 }

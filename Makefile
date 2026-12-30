@@ -17,7 +17,11 @@ web/node_modules: web/package-lock.json
 engine:
 	./scripts/get-stockfish.sh
 
-test:
+# The Go code embeds the built site, so it needs one to compile.
+web/dist/index.html:
+	$(MAKE) web
+
+test: web/dist/index.html
 	go vet ./...
 	go test ./...
 

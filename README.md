@@ -28,6 +28,10 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 - Quick, Standard and Deep search 150 thousand, 500 thousand and 2 million nodes per position.
 - Variants such as Chess960 are skipped. The review queue is lost on restart; reviews are not.
 
+- **Patterns** adds up your games: which openings score worst, and how often you slip by part of
+  the game, time left, position and piece. Openings use every game; the rest needs reviews.
+- The theme follows your system. The button at the top right switches it, and is remembered.
+
 ## How moves are judged
 
 Engine scores become a win chance using Lichess's curve. A move is judged by how much it gave up:
@@ -45,6 +49,7 @@ Engine scores become a win chance using Lichess's curve. A move is judged by how
   to win an already won game.
 - **Great**: the only good move, by at least 15 points, and not a simple capture.
 - **Miss**: the opponent had just slipped, and this move handed the chance back.
+- **Slips** on the patterns page are mistakes, misses and blunders, not inaccuracies.
 - **Book**: the position is in the [lichess opening set](https://github.com/lichess-org/chess-openings) (CC0).
 
 Accuracy uses Lichess's published formula. chess.com's is private, so the numbers differ: in ten
@@ -53,7 +58,7 @@ test games they were usually within about 10 points, and up to 21 apart in games
 ## Layout
 
 - `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
-  `internal/openings` book, `internal/store` SQLite
+  `internal/openings` book, `internal/patterns` habits across games, `internal/store` SQLite
 - `sync.go` imports, `jobs.go` review queue, `server.go` HTTP API
 - `web/` Astro site, embedded into the binary
 

@@ -7,12 +7,15 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/corentings/chess/v2"
 
 	"github.com/nitai-b/chess-review/internal/chesscom"
+	"github.com/nitai-b/chess-review/internal/patterns"
 	"github.com/nitai-b/chess-review/internal/review"
 	"github.com/nitai-b/chess-review/internal/store"
 	"github.com/nitai-b/chess-review/web"
@@ -28,6 +31,7 @@ type Server struct {
 	syncer      *Syncer
 	reviewer    *Reviewer
 	explorer    *Explorer
+	digests     patterns.Cache
 	engineError string // set when no engine was found
 }
 
@@ -40,6 +44,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/games/{id}", s.game)
 	mux.HandleFunc("POST /api/games/{id}/review", s.review)
 	mux.HandleFunc("POST /api/eval", s.eval)
+	mux.HandleFunc("GET /api/patterns", s.patterns)
 	static, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		panic(err)
@@ -111,13 +116,44 @@ func (s *Server) games(w http.ResponseWriter, r *http.Request) {
 	page = max(page, 1)
 	games, total, err := s.store.Games(r.Context(), store.Filter{
 		Username: user, TimeClass: q.Get("time"), Result: q.Get("result"), Color: q.Get("color"),
-		Opponent: q.Get("opponent"), Reviewed: q.Get("reviewed"), Limit: pageSize, Offset: (page - 1) * pageSize,
+		Opponent: q.Get("opponent"), Reviewed: q.Get("reviewed"), Since: since(q), Limit: pageSize, Offset: (page - 1) * pageSize,
 	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	reply(w, map[string]any{"games": games, "total": total, "page": page, "pageSize": pageSize})
+}
+
+// since reads ?days=30 as the earliest end time to include, or 0 for all.
+func since(q url.Values) int64 {
+	if days, _ := strconv.Atoi(q.Get("days")); days > 0 {
+		return time.Now().AddDate(0, 0, -days).Unix()
+	}
+	return 0
+}
+
+func (s *Server) patterns(w http.ResponseWriter, r *http.Request) {
+	user, err := s.store.Username(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	q := r.URL.Query()
+	f := store.Filter{Username: user, TimeClass: q.Get("time"), Color: q.Get("color"), Since: since(q)}
+	results, err := s.store.Results(r.Context(), f)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	digests, err := s.digests.For(r.Context(), s.store, results)
+	if err != nil {
+		if r.Context().Err() == nil {
+			fail(w, err)
+		}
+		return
+	}
+	reply(w, patterns.Summarise(results, digests))
 }
 
 func (s *Server) load(w http.ResponseWriter, r *http.Request) (store.Game, bool) {
