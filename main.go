@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,13 +23,28 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		if err := command(os.Args[1], os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "chess-review:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	addr := flag.String("addr", "127.0.0.1:7071", "address to listen on")
 	dir := flag.String("data", defaultDataDir(), "directory for the database and the engine")
 	enginePath := flag.String("engine", "", "UCI engine (default: stockfish in -data, then in PATH)")
 	workers := flag.Int("workers", max(1, runtime.NumCPU()-1), "engines to run in parallel")
 	model := flag.String("chat-model", "sonnet", "Claude model that answers questions about a game")
 	codexModel := flag.String("codex-model", "", "Codex model that does the same (default: the one Codex is set to)")
+	flag.Usage = func() {
+		fmt.Fprint(os.Stderr, usage, "\nOptions of the app itself:\n")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
+	if flag.NArg() > 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
 	if err := run(*addr, *dir, *enginePath, map[string]string{"claude": *model, "codex": *codexModel}, max(1, *workers)); err != nil {
 		log.Fatal(err)
 	}
@@ -40,7 +57,7 @@ func run(addr, dir, enginePath string, models map[string]string, workers int) er
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	db, err := store.Open(filepath.Join(dir, "chess-review.db"))
+	db, err := store.Open(filepath.Join(dir, dbName))
 	if err != nil {
 		return err
 	}

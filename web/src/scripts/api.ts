@@ -104,11 +104,12 @@ export const classes: Record<Class, { glyph: string; label: string; phrase: stri
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   let res: Response;
+  const raw = init.body instanceof Blob ? init.body : undefined;
   try {
     res = await fetch('/api' + path, {
       method: init.method ?? 'GET',
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      headers: init.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
+      headers: init.body === undefined ? {} : { 'Content-Type': raw ? 'application/zip' : 'application/json' },
       signal: init.signal,
     });
   } catch (e) {

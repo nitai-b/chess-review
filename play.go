@@ -64,7 +64,7 @@ func (s *Server) view(ctx context.Context, m *play.Match) (matchView, error) {
 	}
 	v.Earlier = &earlier{}
 	for _, o := range all {
-		if o.ID < m.ID && o.Outcome != "" && v.Earlier.Games < compareWith {
+		if o.StartedAt.Before(m.StartedAt) && o.Outcome != "" && v.Earlier.Games < compareWith {
 			t := o.Tally()
 			v.Earlier.Games++
 			v.Earlier.Moves += t.Moves

@@ -542,6 +542,14 @@ func (s *Store) PracticeDays(ctx context.Context, now time.Time) (practice.Today
 }
 
 func (s *Store) SaveReview(ctx context.Context, id int64, r *review.Review) error {
+	return saveReview(ctx, s.db, id, time.Now().UnixNano(), r)
+}
+
+type execer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func saveReview(ctx context.Context, db execer, id, at int64, r *review.Review) error {
 	body, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -550,8 +558,8 @@ func (s *Store) SaveReview(ctx context.Context, id int64, r *review.Review) erro
 	if r.Opening != nil {
 		opening = r.Opening.Name
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT OR REPLACE INTO reviews VALUES (?,?,?,?,?,?)`,
-		id, time.Now().UnixNano(), r.White.Accuracy, r.Black.Accuracy, opening, string(body))
+	_, err = db.ExecContext(ctx, `INSERT OR REPLACE INTO reviews VALUES (?,?,?,?,?,?)`,
+		id, at, r.White.Accuracy, r.Black.Accuracy, opening, string(body))
 	return err
 }
 

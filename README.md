@@ -128,13 +128,38 @@ you want to offer the app to others as a service, read
 [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) and OpenAI's first. Anthropic's
 say plan sign-ins are for a person's own use, and services need API keys.
 
+## Backup and moving to another computer
+
+"Your data" at the bottom of the Games page saves everything worth keeping to a zip file and reads it back:
+games, reviews, practice progress, notation lessons, chats, games against the computer and settings. The
+same from a terminal, also while the app is running (with `-data` first if you use another directory):
+
+```bash
+chess-review export              # chess-review-2026-12-30.zip, or give a name
+chess-review check  backup.zip   # what is in it, and what would be new
+chess-review import backup.zip
+```
+
+- **An import only adds.** Nothing is deleted. Where both sides have something, the newer review, the puzzle
+  with more attempts and the longer chat are kept. An import is saved completely or not at all.
+- **Every file is checked first**, whichever way it comes in. Damaged, incomplete and oversized files are refused, and so is anything the
+  app could not have written itself: unknown files, fields or settings, links to other sites, illegal moves,
+  or a review that does not fit its game. The file is never unpacked to disk.
+- The check cannot tell who made a file. Someone could make a valid one with invented games or chats, so
+  only import files you trust.
+- The file is not encrypted, and your chats are in it.
+- It has to belong to the player the app is set to, or go into an app that has none yet.
+
+Inside are `manifest.json`, `progress.json` and `games.jsonl` with one game per line. Fetched months and
+queued reviews are left out, since the app works those out again.
+
 ## Layout
 
 - `internal/chesscom` API client, `internal/engine` UCI driver, `internal/review` verdicts,
   `internal/openings` book, `internal/patterns` habits across games,
   `internal/practice` repeat schedule, `internal/play` rules and levels against the computer, `internal/coach` runs Claude Code or Codex, `internal/store` SQLite
 - `sync.go` imports, `jobs.go` reviews, `idle.go` CPU check; `server.go`, `home.go`,
-  `practice.go`, `notation.go`, `play.go` and `chat.go` HTTP API
+  `practice.go`, `notation.go`, `play.go` and `chat.go` HTTP API; `export.go` zip files, in the app and the terminal
 - `web/` Astro site, embedded into the binary
 
 ## License

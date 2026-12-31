@@ -98,6 +98,9 @@ type Game struct {
 	live      bool
 }
 
+// ErrNoMoves means a game ended before anyone moved.
+var ErrNoMoves = errors.New("this game has no moves")
+
 func Parse(pgn string) (*Game, error) {
 	opt, err := chess.PGN(strings.NewReader(pgn))
 	if err != nil {
@@ -106,7 +109,7 @@ func Parse(pgn string) (*Game, error) {
 	g := chess.NewGame(opt)
 	hist := g.MoveHistory()
 	if len(hist) == 0 {
-		return nil, errors.New("this game has no moves")
+		return nil, ErrNoMoves
 	}
 	out := &Game{Positions: []*chess.Position{hist[0].PrePosition}}
 	tc := g.GetTagPair("TimeControl")
