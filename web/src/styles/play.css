@@ -17,7 +17,6 @@
 #levels small { display: block; color: var(--muted); font-size: 0.875rem; line-height: 1.35; }
 
 .play { max-width: max(20rem, calc(100vh - 13rem)); }
-#layout .idea .pv { display: none; }
 #moves { height: 12rem; }
 .pair span + span { padding: 0.125rem 0.625rem; font-weight: 700; }
 #resign { justify-self: start; }
@@ -25,3 +24,8 @@
 .right { color: var(--good-ink); }
 @media (max-width: 62rem) { #moves { height: 8.5rem; } }
 @media (max-width: 44rem) { #setup { padding: 1rem; } #levels { grid-template-columns: 1fr; } }
+/* While you play on a phone, the line above the board is all there is of the header. */
+@media (max-width: 44rem) {
+  body:has(#layout:not([hidden])) h1 { position: absolute; clip-path: inset(50%); }
+  body:has(#layout:not([hidden])) #against { padding: 0.375rem 0; font-size: 0.9375rem; }
+}

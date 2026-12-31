@@ -2,7 +2,8 @@ import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
 import { $, api, causes, dots, formatDate, h, message, type Idea, type State, type Today } from './api';
-import { createBoard, destinations, play, playOut, squares, stopPlaying } from './board';
+import { createBoard, destinations, playOut, squares, stopPlaying } from './board';
+import { button, buttons, headline, link, say, showMe } from './coach';
 import { move as written, words } from './san';
 
 interface Puzzle {
@@ -15,7 +16,6 @@ interface Verdict {
   played?: { note: string; threat?: Idea };
 }
 
-const coach = $('#coach');
 const filter = $<HTMLSelectElement>('#theme-filter');
 const error = $('#error');
 const ground = createBoard($('#board'), (from, to) => attempt(from, to));
@@ -56,17 +56,6 @@ function show(fen: string, options: { last?: string; open?: boolean; shapes?: Dr
 
 const arrow = (uci: string, brush: string): DrawShape => ({ orig: squares(uci)[0], dest: squares(uci)[1], brush });
 const side = (p: Puzzle) => (p.color === 'white' ? 'White' : 'Black');
-const buttons = (...all: (Node | '')[]) => h('div', { className: 'buttons' }, ...all);
-const button = (label: string, onclick: () => void, primary = false) => h('button', { onclick, className: primary ? 'primary' : '' }, label);
-const headline = (tone: string, ...text: (Node | string)[]) => h('div', { className: 'headline' }, h('span', { className: tone }, ...text));
-
-/** Says something. On phones an answer pops up from the bottom, so the board stays in view. */
-function say(popup: boolean, ...all: (Node | string)[]) {
-  const el = $('#knight');
-  if (popup && !el.classList.contains('popup')) scrollTo(0, 0);
-  el.classList.toggle('popup', popup);
-  coach.replaceChildren(...all);
-}
 
 function ask() {
   stopPlaying();
@@ -112,10 +101,8 @@ async function answer(uci: string, san = '', fen = '') {
   say(true,
     headline('wrong', 'Not quite. ', written(san), ' has a problem'),
     h('p', {}, ...words([v.note, v.threat?.text].filter(Boolean).join(' '))),
-    buttons(button('Try again', ask, true), v.threat ? showMe(v.threat) : '', button('See answer', () => answer(''))));
+    buttons(button('Try again', ask, true), v.threat ? showMe(ground, v.threat, (n) => showLine(v.threat!, n)) : '', button('See answer', () => answer(''))));
 }
-
-const showMe = (idea: Idea) => button('▶ Show me', () => play(ground, idea, (n) => showLine(idea, n)));
 
 function showLine(idea: Idea, count: number) {
   const last = playOut(idea.fen, idea.san)[count - 1];
@@ -136,8 +123,8 @@ function settled(v: Verdict, uci: string, san: string, fen: string) {
     say(true,
       headline(uci ? 'right' : '', ...title()),
       idea ? h('p', {}, ...(idea === better && uci && !v.best ? ["The engine's choice: "] : []), ...words(idea.text)) : '',
-      other ? h('p', {}, h('button', { className: 'link', onclick: () => { stopPlaying(); explain(other); } }, other === wrong ? `Why not ${p.played}?` : `Why ${better!.san[0]}?`)) : '',
-      buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), idea ? showMe(idea) : '',
+      other ? h('p', {}, link(other === wrong ? `Why not ${p.played}?` : `Why ${better!.san[0]}?`, () => { stopPlaying(); explain(other); })) : '',
+      buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), idea ? showMe(ground, idea, (n) => showLine(idea, n)) : '',
         h('a', { className: 'button', href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See game')));
   };
   explain(better ?? wrong);
