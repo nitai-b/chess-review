@@ -1,5 +1,6 @@
 import { $, api, h, message, type Idea, type Move } from './api';
 import { playOut } from './board';
+import { words } from './san';
 
 interface Message { role: 'player' | 'coach'; text: string; ply: number }
 interface Chat { coaches: { id: string; name: string }[]; with: string; messages: Message[]; pending?: string }
@@ -47,10 +48,10 @@ export function createChat(id: number, board: Board) {
     const parts: (Node | string)[] = [];
     let at = 0;
     for (const m of shown.matchAll(/\[\[\s*(\d+)\s*:([^\]]+)\]\]/g)) {
-      parts.push(shown.slice(at, m.index), line(Number(m[1]), m[2]));
+      parts.push(...words(shown.slice(at, m.index)), line(Number(m[1]), m[2]));
       at = m.index + m[0].length;
     }
-    el.replaceChildren(...parts, shown.slice(at));
+    el.replaceChildren(...parts, ...words(shown.slice(at)));
   }
 
   function add(role: Message['role'], text: string) {

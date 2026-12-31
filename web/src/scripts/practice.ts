@@ -3,6 +3,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
 import { $, api, causes, dots, formatDate, h, message, type Idea, type State, type Today } from './api';
 import { createBoard, destinations, ideaView, play, playOut, squares, stopPlaying } from './board';
+import { move as written, words } from './san';
 
 interface Puzzle {
   gameId: number; ply: number; fen: string; lastMove?: string; color: 'white' | 'black'; number: number;
@@ -57,14 +58,14 @@ const arrow = (uci: string, brush: string): DrawShape => ({ orig: squares(uci)[0
 const side = (p: Puzzle) => (p.color === 'white' ? 'White' : 'Black');
 const buttons = (...all: Node[]) => h('div', { className: 'buttons' }, ...all);
 const button = (label: string, onclick: () => void, primary = false) => h('button', { onclick, className: primary ? 'primary' : '' }, label);
-const headline = (text: string, tone = '') => h('div', { className: 'headline' }, h('span', { className: tone }, text));
+const headline = (tone: string, ...text: (Node | string)[]) => h('div', { className: 'headline' }, h('span', { className: tone }, ...text));
 
 function ask() {
   stopPlaying();
   const p = puzzle!;
   show(p.fen, { last: p.lastMove, open: true });
   coach.replaceChildren(
-    headline(`You're ${side(p)}. What's a better move than ${p.played}?`),
+    headline('', `You're ${side(p)}. What's a better move than `, written(p.played), '?'),
     h('p', {}, `You ${p.takenBack ? 'nearly ' : ''}played it against ${p.opponent} on ${formatDate(p.endTime)}. Move a piece to answer.`),
     p.attempts ? h('p', { className: 'muted' }, p.streak ? `You've solved this ${p.streak === 1 ? 'once' : `${p.streak} times in a row`}.` : 'This one got you last time.') : '',
     buttons(button('Show the answer', () => answer(''))));
@@ -75,7 +76,7 @@ async function attempt(from: Key, to: Key) {
   const chess = new Chess(p.fen);
   const m = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
   show(chess.fen(), { last: m.lan });
-  coach.replaceChildren(headline(`Checking ${m.san}…`));
+  coach.replaceChildren(headline('', `Checking ${m.san}…`));
   await answer(m.lan, m.san, chess.fen());
 }
 
@@ -101,7 +102,7 @@ async function answer(uci: string, san = '', fen = '') {
 
   show(fen, { last: uci, shapes: v.threat ? [arrow(v.threat.uci, 'red')] : [] });
   const draw = (current: number) => coach.replaceChildren(
-    headline(`Not quite. ${san} has a problem`, 'wrong'), h('p', {}, v.note ?? ''),
+    headline('wrong', 'Not quite. ', written(san), ' has a problem'), h('p', {}, ...words(v.note ?? '')),
     v.threat ? ideaView('What happens next', v.threat, 'red', () => play(ground, v.threat!, (n) => showLine(v.threat!, n)), (n) => { showLine(v.threat!, n); draw(n); }, current) : '',
     buttons(button('Try again', ask, true), button('Show the answer', () => answer(''))));
   draw(0);
@@ -116,13 +117,13 @@ function settled(v: Verdict, uci: string, san: string, fen: string) {
   const p = puzzle!;
   if (uci) show(fen, { last: uci });
   else show(p.fen, { last: p.lastMove, shapes: v.better ? [arrow(v.better.uci, 'green')] : [] });
-  const title = !uci ? `The answer is ${v.better?.san[0] ?? 'not known'}` : v.best ? `Yes! ${san} is the best move` : `Yes, ${san} works`;
+  const title = () => (!uci ? ['The answer is ', v.better ? written(v.better.san[0]) : 'not known'] : v.best ? ['Yes! ', written(san), ' is the best move'] : ['Yes, ', written(san), ' works']);
   if (uci) hop();
   const draw = (which: string, current: number) => {
     const view = (key: string, label: string, idea: Idea, color: 'red' | 'green') =>
       ideaView(label, idea, color, () => play(ground, idea, (n) => showLine(idea, n)), (n) => { showLine(idea, n); draw(key, n); }, which === key ? current : 0);
     coach.replaceChildren(
-      headline(title, uci ? 'right' : ''),
+      headline(uci ? 'right' : '', ...title()),
       v.better ? view('better', uci && !v.best ? "The engine's choice" : uci ? 'Why it works' : 'Why it is better', v.better, 'green') : '',
       v.played?.threat ? view('played', `Why ${p.played} went wrong`, { ...v.played.threat, text: `${v.played.note} ${v.played.threat.text}` }, 'red') : '',
       buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), h('a', { className: 'button', href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See the game')));

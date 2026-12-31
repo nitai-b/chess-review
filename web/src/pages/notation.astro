@@ -1,0 +1,59 @@
+---
+import '@lichess-org/chessground/assets/chessground.base.css';
+import '@lichess-org/chessground/assets/chessground.brown.css';
+import '@lichess-org/chessground/assets/chessground.cburnett.css';
+import '../styles/board.css';
+import '../styles/game.css';
+import '../styles/notation.css';
+import Base from '../layouts/Base.astro';
+import Switch from '../components/Switch.astro';
+const letters = [['K', 'king'], ['Q', 'queen'], ['R', 'rook'], ['B', 'bishop'], ['N', 'knight']];
+---
+<Base title="Chess notation" current="practice">
+  <main>
+    <header>
+      <div>
+        <h1>Notation</h1>
+        <p class="muted">Learn to read and write moves. No clock and no score.</p>
+      </div>
+      <Switch current="notation" />
+    </header>
+    <div id="lessons" role="group" aria-label="Lesson"></div>
+    <p id="error" class="error" role="alert"></p>
+    <div id="layout">
+      <section class="play" aria-label="Board">
+        <p id="ask" aria-live="polite">Setting up the board…</p>
+        <div class="board-box"><div id="board"></div></div>
+      </section>
+      <section class="notes">
+        <div class="coach" id="knight">
+          <img src="/knight.svg" alt="" />
+          <div id="coach" class="bubble" aria-live="polite"></div>
+        </div>
+        <div id="settings" class="panel pad">
+          <label for="size">How full is the board? <output id="size-name" for="size"></output></label>
+          <input id="size" type="range" min="0" max="4" step="1" />
+          <p id="size-note" class="muted"></p>
+          <div class="row">
+            <label>Play as <select id="side"><option value="w">White</option><option value="b">Black</option><option value="">both</option></select></label>
+            <label><input id="coords" type="checkbox" /> Letters and numbers on the board</label>
+          </div>
+        </div>
+        <div id="key" class="panel pad">
+          <h2>How to read it</h2>
+          <p>Every square has a letter and a number. The letters run along the bottom, a to h from White's left. The numbers go up from White's side, 1 to 8.</p>
+          <ul id="letters" class="cg-wrap" data-from="1">
+            {letters.map(([letter, name]) => <li><piece class={`white ${name}`} aria-hidden="true"></piece><span><strong>{letter}</strong> {name}</span></li>)}
+          </ul>
+          <p data-from="1">First the piece, then the square it goes to: <strong>Nf3</strong> is a knight to f3. The knight gets an N because the king already has the K. Pawns have no letter, so <strong>e4</strong> is a pawn move.</p>
+          <p data-from="2"><strong>x</strong> means it takes something: <strong>Bxc6</strong>. A pawn that takes shows the letter of the column it came from: <strong>exd5</strong>. <strong>+</strong> is check and <strong>#</strong> is checkmate.</p>
+          <p data-from="3"><strong>O-O</strong> is castling towards the nearer rook and <strong>O-O-O</strong> towards the farther one. <strong>e8=Q</strong> is a pawn that reaches the end and becomes a queen. In <strong>Nbd2</strong> two knights could go to d2, and the b says it's the one from the b-file.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/notation';
+</script>

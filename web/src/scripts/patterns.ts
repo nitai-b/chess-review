@@ -1,4 +1,5 @@
 import { $, api, autoStatus, causes, formatDate, h, mark, message, type Conversion, type Game, type Group, type Opening, type Report, type State } from './api';
+import { words } from './san';
 
 const filters = $<HTMLFormElement>('#filters');
 const more = $<HTMLButtonElement>('#more');
@@ -110,7 +111,7 @@ function show(r: Report) {
   const most = Math.max(...r.causes.map((c) => c.count), 0);
   $('#causes').replaceChildren(...r.causes.map((c) => bar(c.count ? h('a', { href: `/practice/?theme=${c.key}` }, causes[c.key]) : causes[c.key], c.count, most, String(c.count), r.slips ? percent(c.count / r.slips) : '')));
   $('#worst').replaceChildren(...r.worst.map((m) => h('li', {}, mark(m.class), h('div', {},
-    h('a', { href: `/game/?id=${m.gameId}&ply=${m.ply}` }, `${m.number}${m.color === 'white' ? '.' : '…'} ${m.san}`), ` ${m.note}`,
+    h('a', { href: `/game/?id=${m.gameId}&ply=${m.ply}` }, `${m.number}${m.color === 'white' ? '.' : '…'} ${m.san}`), ' ', ...words(m.note),
     h('small', { className: 'muted' }, `${percent(m.loss)} win chance lost, against ${m.opponent}, ${formatDate(m.endTime)}`)))));
 
   $('#openings-note').textContent = `Weakest first, from all ${r.games.toLocaleString()} games. Your average score is ${percent(score)}. Openings with under ${r.minGames} games are left out, and small samples count for less. Accuracy needs 3 reviewed games.`;

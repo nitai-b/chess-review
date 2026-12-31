@@ -7,6 +7,7 @@ import {
 import { createBoard, destinations, ideaView, moveShapes, play, playOut, squares, stopPlaying, type Step } from './board';
 import { createChat } from './chat';
 import { createGraph } from './graph';
+import { move as written, words } from './san';
 
 const slips: Class[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const quiet: Class[] = ['best', 'excellent', 'good', 'book', 'forced']; // no mark in the move list
@@ -292,8 +293,8 @@ function renderCoach(move: Move | undefined, chess: Chess) {
   if (branchAt) {
     coach.replaceChildren(
       h('div', { className: 'headline' }, branchText ? "Here's how it goes" : 'Trying your idea'),
-      branchText ? h('p', {}, branchText) : '',
-      h('p', { className: 'muted' }, branch.slice(0, branchAt).map((s) => s.san).join(' ')),
+      branchText ? h('p', {}, ...words(branchText)) : '',
+      h('p', { className: 'muted' }, ...branch.slice(0, branchAt).flatMap((s) => [written(s.san), ' '])),
       branchError ? h('p', { className: 'error' }, branchError) : '',
       pill || (branchError ? '' : h('div', { className: 'standing' }, 'Thinking…')),
       h('div', { className: 'buttons' }, h('button', { onclick: () => go(home) }, 'Back to the game')));
@@ -306,8 +307,8 @@ function renderCoach(move: Move | undefined, chess: Chess) {
   coach.replaceChildren(
     h('div', { className: 'kicker' }, h('span', {}, `${you === move.color ? 'Your move' : you ? "Your opponent's move" : move.color === 'white' ? 'White' : 'Black'} ${move.number}`),
       nth >= 0 ? h('span', {}, `${nth + 1} of ${moments.length}`) : ''),
-    h('div', { className: 'headline' }, mark(move.class), h('span', {}, `${move.san} ${classes[move.class].phrase}`)),
-    h('p', {}, move.note),
+    h('div', { className: 'headline' }, mark(move.class), h('span', {}, written(move.san), ` ${classes[move.class].phrase}`)),
+    h('p', {}, ...words(move.note)),
     pill,
     move.better ? ideaView(slips.includes(move.class) ? 'Better was' : 'Slightly better', move.better, 'green',
       () => watchIdea(move.better!, ply - 1), (n) => showIdea(move.better!, ply - 1, n)) : '',

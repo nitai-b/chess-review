@@ -72,6 +72,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/play/{id}/resign", s.resign)
 	mux.HandleFunc("GET /api/practice", s.nextPractice)
 	mux.HandleFunc("POST /api/practice/{id}/{ply}", s.answerPractice)
+	mux.HandleFunc("GET /api/notation", s.notation)
+	mux.HandleFunc("POST /api/notation", s.answerNotation)
 	static, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
 		panic(err)

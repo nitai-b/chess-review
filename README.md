@@ -51,6 +51,11 @@ Building needs Go and Node. For front-end work, keep the server running and use 
 - **Practice** turns your own mistakes into positions to solve. Any move that keeps your winning
   chances counts, not just the engine's. Missed positions return after 10 minutes, solved ones
   after 1, 3, 7, 21 and then 60 days.
+- **Notation**, next to the puzzles, teaches you to read and write moves in five lessons: squares, pieces,
+  captures, special moves, and naming a move yourself. There is no clock and no score. A slider sets how full
+  the board is, from almost empty to every piece. The boards come from your own games, with pieces taken off,
+  and what you miss comes up more often.
+- Tap a dotted move, such as Nbd2, anywhere in the app to see what it means.
 - The theme follows your system. The button at the top right switches it, and is remembered.
 
 ## How moves are judged
@@ -129,7 +134,7 @@ say plan sign-ins are for a person's own use, and services need API keys.
   `internal/openings` book, `internal/patterns` habits across games,
   `internal/practice` repeat schedule, `internal/play` rules and levels against the computer, `internal/coach` runs Claude Code or Codex, `internal/store` SQLite
 - `sync.go` imports, `jobs.go` reviews, `idle.go` CPU check; `server.go`, `home.go`,
-  `practice.go`, `play.go` and `chat.go` HTTP API
+  `practice.go`, `notation.go`, `play.go` and `chat.go` HTTP API
 - `web/` Astro site, embedded into the binary
 
 ## License

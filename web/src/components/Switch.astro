@@ -1,0 +1,16 @@
+---
+interface Props { current: 'puzzles' | 'notation' }
+const { current } = Astro.props;
+const all = [{ key: 'puzzles', href: '/practice/', label: 'Puzzles' }, { key: 'notation', href: '/notation/', label: 'Notation' }];
+---
+<nav class="switch" aria-label="Practice">
+  {all.map((t) => <a href={t.href} aria-current={current === t.key ? 'page' : undefined}>{t.label}</a>)}
+</nav>
+
+<style>
+  .switch { display: flex; gap: 0.25rem; padding: 0.25rem; border-radius: 14px; background: var(--panel); }
+  a { display: flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 10px; color: var(--muted); font-weight: 700; text-decoration: none; }
+  a:hover { color: var(--ink); }
+  @media (max-width: 44rem) { a { padding: 0 0.75rem; } }
+  a[aria-current] { background: var(--selected); color: var(--ink); }
+</style>

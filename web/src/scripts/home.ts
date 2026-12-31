@@ -1,5 +1,6 @@
 import { $, api, autoStatus, dots, formatReason, h, isUser, mark, message, type Game, type Move, type State, type Today } from './api';
 import { createBoard, moveShapes, squares } from './board';
+import { move as written, words } from './san';
 
 interface Span { games: number; moves: number; count: number }
 interface Home {
@@ -38,8 +39,8 @@ function showLatest({ latest: g, worst }: Home, username: string) {
   const story = `You ${result} ${them.name} ${ago(g.endTime)}, by ${formatReason(g.reason)}`;
   box.replaceChildren(
     h('h2', {}, reviewed ? `${story}. You played with ${Math.round(me.accuracy!)}% accuracy.` : `${story}.`),
-    worst ? h('div', { className: 'mistake' }, mark(worst.move.class), `Your costliest move was ${worst.move.san}`) : '',
-    worst ? h('p', {}, worst.move.note) : '',
+    worst ? h('div', { className: 'mistake' }, mark(worst.move.class), h('span', {}, 'Your costliest move was ', written(worst.move.san))) : '',
+    worst ? h('p', {}, ...words(worst.move.note)) : '',
     reviewed && !worst ? h('p', {}, 'No mistakes worth mentioning. Well played!') : '',
     reviewed ? '' : h('p', {}, state?.auto.on ? "I'm going to look at it now. Check back in a few minutes." : "I haven't reviewed it yet."),
     h('div', { className: 'buttons' },

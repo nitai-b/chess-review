@@ -9,4 +9,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 footer label { display: flex; align-items: center; gap: 0.625rem; font-weight: 700; }
 .right { color: var(--good-ink); }
 .wrong { color: var(--bad); }
-@media (max-width: 44rem) { header { margin-bottom: 0.75rem; } }
+@media (max-width: 44rem) {
+  header { margin-bottom: 0.75rem; }
+  header .muted { display: none; }
+  #today { order: 1; }
+}
