@@ -2,7 +2,7 @@ import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
 import { $, api, causes, dots, formatDate, h, message, type Idea, type State, type Today } from './api';
-import { createBoard, destinations, ideaView, play, playOut, squares, stopPlaying } from './board';
+import { createBoard, destinations, play, playOut, squares, stopPlaying } from './board';
 import { move as written, words } from './san';
 
 interface Puzzle {
@@ -56,19 +56,27 @@ function show(fen: string, options: { last?: string; open?: boolean; shapes?: Dr
 
 const arrow = (uci: string, brush: string): DrawShape => ({ orig: squares(uci)[0], dest: squares(uci)[1], brush });
 const side = (p: Puzzle) => (p.color === 'white' ? 'White' : 'Black');
-const buttons = (...all: Node[]) => h('div', { className: 'buttons' }, ...all);
+const buttons = (...all: (Node | '')[]) => h('div', { className: 'buttons' }, ...all);
 const button = (label: string, onclick: () => void, primary = false) => h('button', { onclick, className: primary ? 'primary' : '' }, label);
 const headline = (tone: string, ...text: (Node | string)[]) => h('div', { className: 'headline' }, h('span', { className: tone }, ...text));
+
+/** Says something. On phones an answer pops up from the bottom, so the board stays in view. */
+function say(popup: boolean, ...all: (Node | string)[]) {
+  const el = $('#knight');
+  if (popup && !el.classList.contains('popup')) scrollTo(0, 0);
+  el.classList.toggle('popup', popup);
+  coach.replaceChildren(...all);
+}
 
 function ask() {
   stopPlaying();
   const p = puzzle!;
   show(p.fen, { last: p.lastMove, open: true });
-  coach.replaceChildren(
-    headline('', `You're ${side(p)}. What's a better move than `, written(p.played), '?'),
+  say(false,
+    headline('', `You're ${side(p)}. What beats `, written(p.played), '?'),
     h('p', {}, `You ${p.takenBack ? 'nearly ' : ''}played it against ${p.opponent} on ${formatDate(p.endTime)}. Move a piece to answer.`),
     p.attempts ? h('p', { className: 'muted' }, p.streak ? `You've solved this ${p.streak === 1 ? 'once' : `${p.streak} times in a row`}.` : 'This one got you last time.') : '',
-    buttons(button('Show the answer', () => answer(''))));
+    buttons(button('See answer', () => answer(''))));
 }
 
 async function attempt(from: Key, to: Key) {
@@ -76,7 +84,7 @@ async function attempt(from: Key, to: Key) {
   const chess = new Chess(p.fen);
   const m = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
   show(chess.fen(), { last: m.lan });
-  coach.replaceChildren(headline('', `Checking ${m.san}…`));
+  say(false, headline('', `Checking ${m.san}…`));
   await answer(m.lan, m.san, chess.fen());
 }
 
@@ -101,12 +109,13 @@ async function answer(uci: string, san = '', fen = '') {
   if (v.correct || !uci) return settled(v, uci, san, fen);
 
   show(fen, { last: uci, shapes: v.threat ? [arrow(v.threat.uci, 'red')] : [] });
-  const draw = (current: number) => coach.replaceChildren(
-    headline('wrong', 'Not quite. ', written(san), ' has a problem'), h('p', {}, ...words(v.note ?? '')),
-    v.threat ? ideaView('What happens next', v.threat, 'red', () => play(ground, v.threat!, (n) => showLine(v.threat!, n)), (n) => { showLine(v.threat!, n); draw(n); }, current) : '',
-    buttons(button('Try again', ask, true), button('Show the answer', () => answer(''))));
-  draw(0);
+  say(true,
+    headline('wrong', 'Not quite. ', written(san), ' has a problem'),
+    h('p', {}, ...words([v.note, v.threat?.text].filter(Boolean).join(' '))),
+    buttons(button('Try again', ask, true), v.threat ? showMe(v.threat) : '', button('See answer', () => answer(''))));
 }
+
+const showMe = (idea: Idea) => button('▶ Show me', () => play(ground, idea, (n) => showLine(idea, n)));
 
 function showLine(idea: Idea, count: number) {
   const last = playOut(idea.fen, idea.san)[count - 1];
@@ -119,16 +128,19 @@ function settled(v: Verdict, uci: string, san: string, fen: string) {
   else show(p.fen, { last: p.lastMove, shapes: v.better ? [arrow(v.better.uci, 'green')] : [] });
   const title = () => (!uci ? ['The answer is ', v.better ? written(v.better.san[0]) : 'not known'] : v.best ? ['Yes! ', written(san), ' is the best move'] : ['Yes, ', written(san), ' works']);
   if (uci) hop();
-  const draw = (which: string, current: number) => {
-    const view = (key: string, label: string, idea: Idea, color: 'red' | 'green') =>
-      ideaView(label, idea, color, () => play(ground, idea, (n) => showLine(idea, n)), (n) => { showLine(idea, n); draw(key, n); }, which === key ? current : 0);
-    coach.replaceChildren(
+  const { better } = v;
+  const wrong = v.played?.threat && { ...v.played.threat, text: `${v.played.note} ${v.played.threat.text}` };
+  // One explanation at a time: why the answer is good, or why your move was not.
+  const explain = (idea: Idea | undefined) => {
+    const other = idea === better ? wrong : better;
+    say(true,
       headline(uci ? 'right' : '', ...title()),
-      v.better ? view('better', uci && !v.best ? "The engine's choice" : uci ? 'Why it works' : 'Why it is better', v.better, 'green') : '',
-      v.played?.threat ? view('played', `Why ${p.played} went wrong`, { ...v.played.threat, text: `${v.played.note} ${v.played.threat.text}` }, 'red') : '',
-      buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), h('a', { className: 'button', href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See the game')));
+      idea ? h('p', {}, ...(idea === better && uci && !v.best ? ["The engine's choice: "] : []), ...words(idea.text)) : '',
+      other ? h('p', {}, h('button', { className: 'link', onclick: () => { stopPlaying(); explain(other); } }, other === wrong ? `Why not ${p.played}?` : `Why ${better!.san[0]}?`)) : '',
+      buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), idea ? showMe(idea) : '',
+        h('a', { className: 'button', href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See game')));
   };
-  draw('', 0);
+  explain(better ?? wrong);
 }
 
 async function next() {
