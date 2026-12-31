@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS practice_days (
 	day TEXT PRIMARY KEY, -- local date
 	answers INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notation ( -- what to ask more often in the notation lessons
+	item TEXT PRIMARY KEY, -- a square or a kind of move
+	owed INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chat (
 	id INTEGER PRIMARY KEY,
 	game_id INTEGER NOT NULL REFERENCES games (id),

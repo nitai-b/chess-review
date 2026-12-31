@@ -3,6 +3,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
 import { $, api, formatReason, h, message, type Idea, type State } from './api';
 import { createBoard, destinations, ideaView, play, playOut, squares, stopPlaying } from './board';
+import { move as written, words } from './san';
 
 interface Tally { moves: number; blunders: number; fixed: number }
 interface Match {
@@ -24,7 +25,7 @@ let chess = new Chess(); // the match as far as it was played
 let busy = false; // waiting for the server
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const headline = (text: string, tone = '') => h('div', { className: 'headline' }, h('span', { className: tone }, text));
+const headline = (tone: string, ...text: (Node | string)[]) => h('div', { className: 'headline' }, h('span', { className: tone }, ...text));
 const button = (label: string, onclick: () => void, primary = false) => h('button', { onclick, className: primary ? 'primary' : '' }, label);
 const buttons = (...all: (Node | '')[]) => h('div', { className: 'buttons' }, ...all);
 const times = (n: number) => (n === 1 ? 'once' : `${n} times`);
@@ -64,7 +65,7 @@ function showMoves() {
   const box = $('#moves');
   box.hidden = !san.length;
   box.replaceChildren(...Array.from({ length: Math.ceil(san.length / 2) }, (_, i) =>
-    h('div', { className: 'pair' }, h('span', { className: 'muted' }, `${i + 1}.`), h('span', {}, san[2 * i]), h('span', {}, san[2 * i + 1] ?? ''))));
+    h('div', { className: 'pair' }, h('span', { className: 'muted' }, `${i + 1}.`), ...san.slice(2 * i, 2 * i + 2).map((s) => h('span', {}, written(s))))));
   box.scrollTop = box.scrollHeight;
 }
 
@@ -72,7 +73,7 @@ function yourTurn(m: Match) {
   const last = m.moves.length ? chess.history().at(-1) : '';
   const warnings = m.warnings < 0 ? '' : !m.warnings ? '' : m.left ? `${m.left} ${m.left === 1 ? 'warning' : 'warnings'} left.` : 'No warnings left. You can do this!';
   coach.replaceChildren(
-    headline(last ? `I played ${last}. Your move.` : 'You start. Good luck!'),
+    last ? headline('', 'I played ', written(last), '. Your move.') : headline('', 'You start. Good luck!'),
     chess.inCheck() ? h('p', {}, "You're in check.") : '',
     m.moves.length < 2 ? h('p', { className: 'muted' }, "Before each move, ask what your opponent wants to do next, and whether your piece is safe where it lands.") : '',
     warnings ? h('p', { className: 'muted' }, warnings) : '');
@@ -83,7 +84,7 @@ async function move(from: Key, to: Key) {
   const next = new Chess(chess.fen());
   const m = next.move({ from: from as Square, to: to as Square, promotion: 'q' });
   show(next, m.lan);
-  coach.replaceChildren(headline('Let me think…'));
+  coach.replaceChildren(headline('', 'Let me think…'));
   await send(m.lan, next, false);
 }
 
@@ -126,8 +127,8 @@ function warn(uci: string, after: Chess, w: Warning, why = false) {
   };
   const left = match!.left;
   coach.replaceChildren(
-    headline(`Careful, ${w.san} has a problem`, 'wrong'),
-    why ? h('p', {}, w.note) : h('p', {}, 'Take another look before you play it.'),
+    headline('wrong', 'Careful, ', written(w.san), ' has a problem'),
+    why ? h('p', {}, ...words(w.note)) : h('p', {}, 'Take another look before you play it.'),
     why && w.threat ? ideaView('What happens next', w.threat, 'red', () => play(ground, w.threat!, line), line) : '',
     buttons(
       button('Take it back', () => load(match!), true),
@@ -135,7 +136,7 @@ function warn(uci: string, after: Chess, w: Warning, why = false) {
         if (busy) return;
         stopPlaying();
         show(after, uci);
-        coach.replaceChildren(headline('Let me think…'));
+        coach.replaceChildren(headline('', 'Let me think…'));
         send(uci, after, true);
       }),
       why ? '' : button("What's wrong with it?", () => warn(uci, after, w, true))),
@@ -154,7 +155,7 @@ function finished(m: Match) {
   const rate = (t: Tally) => (t.moves ? (10 * t.blunders) / t.moves : 0);
   const enough = e && e.games >= 3 && moves >= 10;
   coach.replaceChildren(
-    headline(m.reason === 'resigned' ? title : `${title} by ${formatReason(m.reason)}${won ? '!' : ''}`, won ? 'right' : ''),
+    headline(won ? 'right' : '', m.reason === 'resigned' ? title : `${title} by ${formatReason(m.reason)}${won ? '!' : ''}`),
     h('p', {}, story),
     enough ? h('p', { className: 'muted' }, `That's ${rate(m.tally).toFixed(1)} for every 10 moves. In your last ${e.games} games it was ${rate(e).toFixed(1)}.`) : '',
     h('p', { className: 'muted' }, blunders ? "I'm reviewing the game now. Your blunders become practice puzzles, also the ones you took back." : "I'm reviewing the game now."),

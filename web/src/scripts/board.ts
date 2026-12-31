@@ -3,13 +3,14 @@ import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess } from 'chess.js';
 import { classes, h, type Idea, type Move } from './api';
+import { words } from './san';
 
 export interface Step { san: string; uci: string; fen: string }
 
 export const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [Key, Key];
 
 export function createBoard(el: HTMLElement, onMove: (from: Key, to: Key) => void) {
-  return Chessground(el, {
+  const ground = Chessground(el, {
     animation: { duration: 180 },
     movable: { free: false, showDests: true, events: { after: onMove } },
     premovable: { enabled: false },
@@ -20,6 +21,9 @@ export function createBoard(el: HTMLElement, onMove: (from: Key, to: Key) => voi
       yellow: { key: 'y', color: '#e68f00', opacity: 1, lineWidth: 10 },
     } },
   });
+  // The board remembers where it is on the page, which changes when something above it does.
+  el.addEventListener('pointerdown', () => ground.state.dom.bounds.clear(), true);
+  return ground;
 }
 
 /** Marks a move with its verdict, the better move and how it is punished. */
@@ -70,7 +74,7 @@ export function play(ground: ReturnType<typeof createBoard>, idea: Idea, show: (
 export function ideaView(title: string, idea: Idea, color: 'red' | 'green', watch: () => void, show: (count: number) => void, current = 0) {
   return h('section', { className: 'idea' },
     h('h3', {}, h('i', { className: color }), title),
-    h('p', {}, idea.text),
+    h('p', {}, ...words(idea.text)),
     h('button', { className: 'show', onclick: watch }, '▶ Show me'),
     h('div', { className: 'pv' }, ...idea.san.map((san, i) => {
       const b = h('button', { onclick: () => { stopPlaying(); show(i + 1); } }, san);
