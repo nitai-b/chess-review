@@ -1,11 +1,26 @@
-# chess-review
+# Chess review: free, open source game review for chess.com games
 
-Imports your chess.com games and reviews them with Stockfish: accuracy, a verdict on every
-move, the better move and why, and an evaluation graph. Go backend, Astro front end, one binary.
+A self-hosted alternative to chess.com's Game Review. It imports your chess.com games, analyses them with
+Stockfish on your own computer, and explains your mistakes in plain words. There is no review limit, no
+subscription and no account to make.
 
-chess.com's [public API](https://www.chess.com/news/view/published-data-api)
-gives out every finished game without a key. It does not give out its own game reviews, so
-the analysis is done here.
+![A blunder explained on the board, with the better move and what happens next](docs/game.png)
+
+- **Game review**: accuracy, brilliant moves to blunders, the better move and why.
+- **Practice your own mistakes**: puzzles made from your games, which come back until you know them.
+- **Habits**: where you lose points, by part of the game, time left, opening and piece.
+- **Play Stockfish** at six levels, with a warning before you blunder.
+- **Learn chess notation** at your own pace, with no clock.
+- **AI chess coach** (optional): ask Claude or ChatGPT about a game, on your own plan.
+- **Private**: games, reviews and chats are kept on your computer, and can be saved to a zip file.
+
+| Practice | Habits | Notation |
+| --- | --- | --- |
+| ![A puzzle made from a mistake](docs/practice.png) | ![Mistakes by part of the game and time left](docs/habits.png) | ![A notation lesson](docs/notation.png) |
+
+It runs on Linux and opens in the browser, also on your phone. Go backend, Astro front end, one binary.
+Games come from chess.com's [public API](https://www.chess.com/news/view/published-data-api), which needs only
+your username. Lichess games cannot be imported yet.
 
 ## Run
 
