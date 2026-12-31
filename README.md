@@ -72,6 +72,7 @@ running and use `make dev`.
   out the `127.0.0.1:` unless everyone on your network may use it.
 - Options: `-addr`, `-data`, `-engine`, `-open`, and `-workers` (engines to run in parallel, by default one less
   than the CPU count). `chess-review -h` lists them all.
+- The AI chat has only been tried on Linux.
 - Only on Linux can the app tell whether the computer is busy. Elsewhere background reviews keep to their limit
   per hour and number of cores, but do not wait for a quiet moment.
 
