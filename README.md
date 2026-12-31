@@ -18,28 +18,62 @@ subscription and no account to make.
 | --- | --- | --- |
 | ![A puzzle made from a mistake](docs/practice.png) | ![Mistakes by part of the game and time left](docs/habits.png) | ![A notation lesson](docs/notation.png) |
 
-It runs on Linux and opens in the browser, also on your phone. Go backend, Astro front end, one binary.
+It opens in your browser, also on your phone. Go backend, Astro front end, one binary.
 Games come from chess.com's [public API](https://www.chess.com/news/view/published-data-api), which needs only
 your username. Lichess games cannot be imported yet.
 
-## Run
+## Install
+
+### Download
+
+Get the file for your computer from the [latest release](https://github.com/nitai-b/chess-review/releases/latest)
+and unpack it. Stockfish is included.
+
+| Computer | File ending in | Start it |
+| --- | --- | --- |
+| Windows | `windows-x86-64.zip` | double-click `chess-review.exe` |
+| Mac with Apple silicon | `macos-apple-silicon.tar.gz` | `./chess-review` in a terminal |
+| Mac with Intel | `macos-intel.tar.gz` | `./chess-review` in a terminal |
+| Linux | `linux-x86-64.tar.gz` or `linux-arm64.tar.gz` | `./chess-review` in a terminal |
+
+Then open http://127.0.0.1:7071. Windows and macOS open it by themselves, but warn first because the app is not
+signed. On Windows, choose "More info" and "Run anyway". On a Mac, run `xattr -dr com.apple.quarantine .` in
+the folder first. `SHA256SUMS` has the hashes of the files.
+
+### Docker
 
 ```bash
-make engine     # downloads Stockfish 19 into ~/.local/share/chess-review (hash checked)
+docker run -d --name chess-review --restart unless-stopped \
+  -p 127.0.0.1:7071:7071 -v chess-review:/data -e TZ=America/New_York \
+  ghcr.io/nitai-b/chess-review
+```
+
+Or use [compose.yaml](compose.yaml) with `docker compose up -d`. Set `TZ` to your own time zone, so that a day of
+practice ends at midnight. The AI chat does not work in Docker, since it needs Claude Code or Codex on the
+same system. Everything else does.
+
+### Build it yourself
+
+This needs Go, Node and make, on Linux or macOS.
+
+```bash
+make engine     # downloads Stockfish 19 (hash checked)
 make build
-./chess-review  # http://127.0.0.1:7071
+./chess-review
 ```
 
-`make install` sets it up as a systemd user service instead. The app has no login and only
-listens on this machine; to reach it from your other devices, share it with your tailnet:
+On Linux, `make install` sets it up as a systemd user service instead. For front-end work, keep the server
+running and use `make dev`.
 
-```bash
-tailscale serve --bg --https=8443 7071
-```
+### Good to know
 
-Options: `-addr`, `-data`, `-engine`, and `-workers` (engines to run in parallel, by default one less than the CPU count).
-
-Building needs Go and Node. For front-end work, keep the server running and use `make dev`.
+- **The app has no login**, so it only listens on your own computer. To reach it from your other devices, share
+  it with your [Tailscale](https://tailscale.com) network: `tailscale serve --bg --https=8443 7071`. With Docker, do not leave
+  out the `127.0.0.1:` unless everyone on your network may use it.
+- Options: `-addr`, `-data`, `-engine`, `-open`, and `-workers` (engines to run in parallel, by default one less
+  than the CPU count). `chess-review -h` lists them all.
+- Only on Linux can the app tell whether the computer is busy. Elsewhere background reviews keep to their limit
+  per hour and number of cores, but do not wait for a quiet moment.
 
 ## Using it
 
@@ -184,7 +218,8 @@ any later version; see [LICENSE](LICENSE).
 
 The board is [chessground](https://github.com/lichess-org/chessground) (GPL-3.0-or-later), which
 is built into the app, and the knight is from its cburnett piece set by Colin M.L. Burnett. [Stockfish](https://github.com/official-stockfish/Stockfish) (GPL-3.0) is
-not part of this repository: `make engine` downloads the official release, and the app runs it as
-a separate program.
+not part of this repository. `make engine` downloads the official release, and the downloads and the Docker image
+contain it unchanged, with its license and source. The app runs it as a separate program. The licenses of
+everything built into the app are in `THIRD-PARTY-LICENSES.txt` there.
 
 This project is not affiliated with chess.com or Lichess.

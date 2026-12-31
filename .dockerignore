@@ -1,0 +1,8 @@
+.git
+.github
+dist
+docs
+chess-review
+web/dist
+web/node_modules
+web/.astro
