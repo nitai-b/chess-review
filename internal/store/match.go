@@ -28,9 +28,10 @@ func scanMatch(scan func(...any) error) (*play.Match, error) {
 	return &m, json.Unmarshal([]byte(tries), &m.Tries)
 }
 
-// Matches returns the newest matches first, at most limit.
+// Matches returns the match in progress, if any, and then the newest ones, at
+// most limit. Imported matches can be older than their ids suggest.
 func (s *Store) Matches(ctx context.Context, limit int) ([]*play.Match, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+matchColumns+` FROM matches ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+matchColumns+` FROM matches ORDER BY outcome = '' DESC, started_at DESC, id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -41,6 +41,7 @@ type Server struct {
 
 	ctx     context.Context // ends when the app stops
 	playing sync.Mutex      // one change to a match at a time
+	copying sync.Mutex      // one export or import at a time
 	chats   chats
 	coaches func() []coach.Coach // who can answer questions
 	models  map[string]string    // model per coach, empty for its default
@@ -60,6 +61,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/games/{id}/chat", s.chat)
 	mux.HandleFunc("POST /api/games/{id}/chat", s.ask)
 	mux.HandleFunc("DELETE /api/games/{id}/chat", s.clearChat)
+	mux.HandleFunc("GET /api/export", s.export)
+	mux.HandleFunc("POST /api/import", s.importFile)
 	mux.HandleFunc("GET /api/chats", s.chatCount)
 	mux.HandleFunc("DELETE /api/chats", s.clearChats)
 	mux.HandleFunc("POST /mcp/{id}", s.tools)

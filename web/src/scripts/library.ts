@@ -27,6 +27,8 @@ function showState() {
   $('#player').textContent = username;
   $('#actions').hidden = !username;
   $('#library').hidden = !username;
+  $('#account').hidden = !username;
+  $('#export').hidden = !username;
   $('#welcome').hidden = !!username && !changing;
   const warning = $('#engine-error');
   warning.hidden = !state.engineError;
