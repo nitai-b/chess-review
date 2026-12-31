@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir run && cd run
           case "${{ matrix.name }}" in
-            windows-*) unzip -q ../dist/*-${{ matrix.name }}.zip ;;
+            windows-*) powershell -Command "Expand-Archive ../dist/*-${{ matrix.name }}.zip ." ;;
             *) tar -xzf ../dist/*-${{ matrix.name }}.tar.gz ;;
           esac
           cd chess-review-*

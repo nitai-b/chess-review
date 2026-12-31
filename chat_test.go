@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,9 @@ import (
 )
 
 func chatServer(t *testing.T, script string) (*store.Store, func(method, path, body string) (int, string)) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in is a shell script")
+	}
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()

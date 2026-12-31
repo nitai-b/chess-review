@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 // fakeCodex plays the app server's side, logging what it is sent.
 func fakeCodex(t *testing.T, script string) (Coach, string) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in is a shell script")
+	}
 	t.Helper()
 	dir := t.TempDir()
 	path, log := filepath.Join(dir, "codex"), filepath.Join(dir, "log")
