@@ -1,0 +1,12 @@
+services:
+  chess-review:
+    image: ghcr.io/nitai-b/chess-review:latest
+    restart: unless-stopped
+    # The app has no login, so this keeps it to your own computer.
+    ports: ["127.0.0.1:7071:7071"]
+    volumes: ["data:/data"]
+    environment:
+      TZ: ${TZ:-UTC} # such as America/New_York, so that a day of practice ends at midnight
+
+volumes:
+  data:

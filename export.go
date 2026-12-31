@@ -25,6 +25,7 @@ const usage = `Usage:
   chess-review export [-data dir] [file]    save games, reviews, progress and chats to a zip file
   chess-review check  [-data dir] file      check a zip file and show what importing it would add
   chess-review import [-data dir] file      check it and add it
+  chess-review version
 `
 
 func exportName(now time.Time) string { return "chess-review-" + now.Format("2006-01-02") + ".zip" }
@@ -111,6 +112,10 @@ func capital(s string) string { return string(s[0]-'a'+'A') + s[1:] }
 // command runs export, check or import from the terminal. The app can be
 // running at the same time.
 func command(name string, args []string) error {
+	if name == "version" {
+		fmt.Println("chess-review", version)
+		return nil
+	}
 	if name != "export" && name != "check" && name != "import" {
 		return fmt.Errorf("unknown command %q\n%s", name, usage)
 	}

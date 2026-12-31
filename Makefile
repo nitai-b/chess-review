@@ -1,10 +1,11 @@
 BIN := chess-review
 PREFIX := $(HOME)/.local/bin
+VERSION ?= $(shell git describe --tags --always --dirty)
 
-.PHONY: build web engine test dev install uninstall
+.PHONY: build web engine test dev install release uninstall
 
 build: web
-	go build -trimpath -ldflags="-s -w" -o $(BIN) .
+	go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o $(BIN) .
 
 web: web/node_modules
 	cd web && npm run build
@@ -36,6 +37,10 @@ install: build
 	systemctl --user daemon-reload
 	systemctl --user enable chess-review.service
 	systemctl --user restart chess-review.service
+
+# The archives of a release for every system, in dist/.
+release: web
+	./scripts/release.sh $(VERSION)
 
 uninstall:
 	-systemctl --user disable --now chess-review.service
