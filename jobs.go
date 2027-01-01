@@ -203,13 +203,18 @@ func (r *Reviewer) pick(ctx context.Context) (*Job, time.Duration) {
 	return job, 0
 }
 
-// unreviewed is the newest game without a review, or nil.
+// unreviewed is the newest game without a review that is not too old to be
+// picked, or nil.
 func (r *Reviewer) unreviewed(ctx context.Context, skip map[int64]bool) (*store.Result, error) {
 	user, err := r.store.Username(ctx)
 	if err != nil || user == "" {
 		return nil, err
 	}
-	games, err := r.store.Results(ctx, store.Filter{Username: user, Reviewed: "no"})
+	since, err := r.store.Since(ctx, user, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	games, err := r.store.Results(ctx, store.Filter{Username: user, Reviewed: "no", Since: since})
 	for _, g := range games {
 		if !skip[g.ID] {
 			return &g, err

@@ -37,7 +37,7 @@ var (
 )
 
 // exported are the settings that go into an export.
-var exported = map[string]bool{"username": true, "auto": true, "auto_per_hour": true, "auto_cores": true, "chat_with": true}
+var exported = map[string]bool{"username": true, "auto": true, "auto_per_hour": true, "auto_cores": true, "chat_with": true, "history": true}
 
 func (p *progress) check(now time.Time) error {
 	for key, v := range p.Settings {
@@ -50,6 +50,9 @@ func (p *progress) check(now time.Time) error {
 		case "auto_per_hour", "auto_cores":
 			n, _ := strconv.Atoi(v)
 			ok = number.MatchString(v) && n <= 1000 && (n > 0 || key == "auto_per_hour")
+		case "history":
+			n, _ := strconv.Atoi(v)
+			ok = number.MatchString(v) && n <= MaxHistory
 		case "chat_with":
 			ok = v == "claude" || v == "codex"
 		}

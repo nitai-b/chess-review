@@ -26,7 +26,8 @@ export interface Game {
 export interface Job { gameId: number; state: 'queued' | 'running' | 'failed'; done: number; total: number; error?: string; auto: boolean }
 export interface State {
   username: string;
-  sync: { running: boolean; done: number; total: number; added: number; error?: string; at?: number };
+  sync: { running: boolean; done: number; total: number; added: number; error?: string; at?: number; older?: number };
+  history: number; // months, or 0 for everything
   jobs: Job[];
   auto: { on: boolean; perHour: number; cores: number; maxCores: number; left: number; busy: boolean };
   engineError: string;

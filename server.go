@@ -54,6 +54,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.HandleFunc("PUT /api/user", s.setUser)
 	mux.HandleFunc("PUT /api/auto", s.setAuto)
+	mux.HandleFunc("PUT /api/history", s.setHistory)
 	mux.HandleFunc("GET /api/home", s.home)
 	mux.HandleFunc("POST /api/sync", s.sync)
 	mux.HandleFunc("GET /api/games", s.games)
@@ -107,13 +108,23 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	left, err := s.store.Count(r.Context(), store.Filter{Username: user, Reviewed: "no"})
+	history, err := s.store.History(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	since, err := s.store.Since(r.Context(), user, time.Now())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	left, err := s.store.Count(r.Context(), store.Filter{Username: user, Reviewed: "no", Since: since})
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	reply(w, map[string]any{
-		"username": user, "sync": s.syncer.Status(), "jobs": s.reviewer.Jobs(), "engineError": s.engineError,
+		"username": user, "sync": s.syncer.Status(), "jobs": s.reviewer.Jobs(), "engineError": s.engineError, "history": history,
 		"auto": map[string]any{
 			"on": auto.On, "perHour": auto.PerHour, "cores": min(auto.Cores, s.reviewer.workers), "maxCores": s.reviewer.workers,
 			"left": left, "busy": s.reviewer.Busy(),
@@ -148,12 +159,18 @@ func (s *Server) setAuto(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setUser(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Username string }
+	var in struct {
+		Username string
+		Months   *int // how far back to go, or nil to keep the setting
+	}
 	if !read(w, r, &in) {
 		return
 	}
 	if !validUsername.MatchString(in.Username) {
 		problem(w, http.StatusBadRequest, "That is not a valid chess.com username.")
+		return
+	}
+	if in.Months != nil && !validHistory(w, *in.Months) {
 		return
 	}
 	name, err := s.api.Player(r.Context(), in.Username)
@@ -165,12 +182,56 @@ func (s *Server) setUser(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadGateway, "Could not reach chess.com: "+err.Error())
 		return
 	}
+	if in.Months != nil {
+		if err := s.store.SetHistory(r.Context(), *in.Months); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	if err := s.store.SetUsername(r.Context(), name); err != nil {
 		fail(w, err)
 		return
 	}
-	s.syncer.Start(name)
+	s.syncer.Restart(name)
 	reply(w, map[string]string{"username": name})
+}
+
+// setHistory changes how far back games are fetched and reviewed by
+// themselves. Games that are already here stay.
+func (s *Server) setHistory(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Months *int }
+	if !read(w, r, &in) {
+		return
+	}
+	if in.Months == nil {
+		problem(w, http.StatusBadRequest, "Say how many months.")
+		return
+	}
+	if !validHistory(w, *in.Months) {
+		return
+	}
+	if err := s.store.SetHistory(r.Context(), *in.Months); err != nil {
+		fail(w, err)
+		return
+	}
+	user, err := s.store.Username(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if user != "" {
+		s.syncer.Restart(user)
+	}
+	s.reviewer.Wake()
+	reply(w, map[string]int{"months": *in.Months})
+}
+
+func validHistory(w http.ResponseWriter, months int) bool {
+	if months < 0 || months > store.MaxHistory {
+		problem(w, http.StatusBadRequest, fmt.Sprintf("Pick 1 to %d months, or 0 for everything.", store.MaxHistory))
+		return false
+	}
+	return true
 }
 
 func (s *Server) sync(w http.ResponseWriter, r *http.Request) {

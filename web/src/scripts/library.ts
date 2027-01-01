@@ -12,8 +12,12 @@ let request = 0;
 let timer: number | undefined;
 let changing = false;
 let saving = false;
+let lastPage = true;
 
 const limits = $<HTMLFormElement & { perHour: HTMLSelectElement; cores: HTMLSelectElement }>('#auto');
+
+const history = $<HTMLSelectElement>('#history');
+const period = (months: number) => (months === 12 ? 'the last year' : `the last ${months} months`);
 
 /** Selects a value, adding it if the menu lacks it. */
 function choose(menu: HTMLSelectElement, value: string, label: string) {
@@ -44,7 +48,9 @@ function showState() {
   $<HTMLButtonElement>('#refresh').disabled = sync.running;
 
   const { auto } = state;
-  $('#auto-text').textContent = autoStatus(state) || 'Every game is reviewed.';
+  $('#auto-text').textContent = autoStatus(state) || (auto.left ? `${auto.left.toLocaleString()} ${auto.left === 1 ? 'game' : 'games'} not reviewed yet.` : state.history ? 'Every game from the period above is reviewed.' : 'Every game is reviewed.');
+  showOlder();
+  if (!saving && document.activeElement !== history) choose(history, String(state.history), `Last ${state.history} months`);
   // Leave the menus alone while someone is using them.
   if (saving || limits.contains(document.activeElement)) return;
   choose(limits.perHour, auto.on ? String(auto.perHour) : 'off', `${auto.perHour} an hour`);
@@ -53,6 +59,28 @@ function showState() {
       h('option', { value: String(i + 1) }, i ? `Up to ${i + 1} cores` : 'Light, one core')));
   }
   choose(limits.cores, String(auto.cores), `${auto.cores} cores`);
+}
+
+/** Offers the games before the chosen period, at the end of the list. */
+function showOlder() {
+  const { older, running } = state.sync;
+  $('#older').hidden = older === undefined || !lastPage;
+  const button = $<HTMLButtonElement>('#load-older');
+  button.textContent = older ? `Load older games (${period(older)})` : 'Load all older games';
+  button.disabled = running;
+}
+
+async function goBack(months: number) {
+  saving = true;
+  try {
+    await api('/history', { method: 'PUT', body: { months } });
+    $('#range-error').textContent = listError.textContent = '';
+  } catch (e) {
+    $('#range-error').textContent = listError.textContent = message(e);
+  }
+  saving = false;
+  history.blur();
+  await poll();
 }
 
 function reviewCell(g: Game, job: Job | undefined) {
@@ -108,7 +136,8 @@ async function loadGames() {
     const pages = Math.max(1, Math.ceil(res.total / res.pageSize));
     $('#page').textContent = `Page ${page} of ${pages}, ${res.total.toLocaleString()} games`;
     $<HTMLButtonElement>('#prev').disabled = page <= 1;
-    $<HTMLButtonElement>('#next').disabled = page >= pages;
+    $<HTMLButtonElement>('#next').disabled = lastPage = page >= pages;
+    showOlder();
     const filtered = [...query.keys()].length > 1;
     const empty = $('#empty');
     empty.hidden = res.total > 0;
@@ -153,7 +182,7 @@ userForm.addEventListener('submit', async (e) => {
   button.disabled = true;
   error.textContent = '';
   try {
-    await api('/user', { method: 'PUT', body: { username: $<HTMLInputElement>('#username').value.trim() } });
+    await api('/user', { method: 'PUT', body: { username: $<HTMLInputElement>('#username').value.trim(), months: Number($<HTMLSelectElement>('#user-history').value) } });
     changing = false;
     page = 1;
     filters.reset();
@@ -168,7 +197,9 @@ userForm.addEventListener('submit', async (e) => {
 $('#change').addEventListener('click', () => {
   changing = !changing;
   showState();
-  if (changing) $('#username').focus();
+  if (!changing) return;
+  choose($('#user-history'), String(state.history), `Last ${state.history} months`);
+  $('#username').focus();
 });
 limits.addEventListener('submit', (e) => e.preventDefault());
 limits.addEventListener('change', async (e) => {
@@ -196,6 +227,8 @@ $('#refresh').addEventListener('click', async () => {
   }
   await poll();
 });
+history.addEventListener('change', () => goBack(Number(history.value)));
+$('#load-older').addEventListener('click', () => goBack(state.sync.older!));
 $('#prev').addEventListener('click', () => { page--; loadGames(); });
 $('#next').addEventListener('click', () => { page++; loadGames(); });
 

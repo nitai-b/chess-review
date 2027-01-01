@@ -43,6 +43,7 @@ func filled(t *testing.T) *Store {
 	t.Helper()
 	ctx, s, now := context.Background(), empty(t), time.Now()
 	must(t, s.SetUsername(ctx, "Me"))
+	must(t, s.SetHistory(ctx, 6))
 	_, err := s.SaveMonth(ctx, "Me", "2026/11", now, []chesscom.Game{
 		{URL: link, PGN: "[TimeControl \"600\"]\n\n1. e4 {[%clk 0:09:58]} 1... e5 {[%clk 0:09:55]} 1-0", EndTime: 1000, Rules: "chess", TimeClass: "rapid", TimeControl: "600",
 			White: chesscom.Side{Username: "Me", Rating: 500, Result: "win"}, Black: chesscom.Side{Username: "Ann", Rating: 510, Result: "resigned"}},

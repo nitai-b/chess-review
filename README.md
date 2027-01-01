@@ -80,6 +80,10 @@ running and use `make dev`.
 
 - Enter your username once. The app then checks chess.com every 15 minutes and reviews new games
   by itself. Older games follow, newest first, while the computer is mostly idle.
+- You choose how far back to go: the last 3 months, 6 months, year or everything. That limits which games are
+  downloaded and which are reviewed by themselves. With fewer than 50 games in that time it goes back further,
+  by whole months. Change it under "How far back?" on the Games page, or load older games at the end of the
+  list. A shorter period deletes nothing.
 - "Background reviews" at the bottom of the Games page limits how many older games are reviewed
   per hour (10 to start with) and how many processor cores that uses (one), or turns it off.
 - **Home** has your latest game, five practice puzzles a day, and whether you leave fewer pieces
