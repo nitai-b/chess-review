@@ -1,5 +1,6 @@
 /* For the pages where you move the pieces (Practice and Play): the board and what the coach
    says fit on a phone without scrolling. */
+.close { display: none; }
 /* Wider than tall: the words go beside the board, also on a phone on its side. */
 @media (max-width: 62rem) and (orientation: landscape) {
   #layout { grid-template-columns: minmax(10rem, calc(100svh - var(--top, 14rem))) minmax(16rem, 1fr); gap: 1rem; }
@@ -17,6 +18,8 @@
   .popup .bubble { padding: 0; }
   .popup .bubble::before, .popup > img { display: none; }
   .popup .buttons { margin-top: 0.625rem; }
+  .popup .headline { padding-right: 2.25rem; }
+  .popup .close { display: block; position: absolute; top: -0.5rem; right: -0.5rem; width: 2.75rem; padding: 0; border-color: transparent; background: none; color: var(--muted); }
   body:has(.popup) { padding-bottom: 14rem; }
 }
 @keyframes rise { from { transform: translateY(100%); } }

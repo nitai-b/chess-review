@@ -8,12 +8,21 @@ export const button = (label: string, onclick: () => void, primary = false) => h
 export const link = (label: string, onclick: () => void) => h('button', { onclick, className: 'link', type: 'button' }, label);
 export const buttons = (...all: (Node | '')[]) => h('div', { className: 'buttons' }, ...all);
 
-/** Says something. On phones a popup comes up from the bottom, so the board stays in view. */
+let closed = false; // the popup was closed, and nothing else has been said since
+
+/** Says something. On phones a popup comes up from the bottom, so the board stays in view.
+ *  Closing it puts the same words under the board. */
 export function say(popup: boolean, ...all: (Node | string)[]) {
   const el = $('#knight');
-  if (popup && !el.classList.contains('popup')) scrollTo(0, 0);
-  el.classList.toggle('popup', popup);
-  $('#coach').replaceChildren(...all);
+  if (!popup) closed = false;
+  const up = popup && !closed;
+  if (up && !el.classList.contains('popup')) scrollTo(0, 0);
+  el.classList.toggle('popup', up);
+  const close = () => {
+    closed = true;
+    el.classList.remove('popup');
+  };
+  $('#coach').replaceChildren(...all, up ? h('button', { className: 'close', type: 'button', ariaLabel: 'Close', onclick: close }, '✕') : '');
 }
 
 /** Plays a line on the board. `show` gets how many of its moves to show. */

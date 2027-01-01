@@ -160,6 +160,84 @@ type verdict struct {
 	Played  *review.Explanation `json:"played,omitempty"`
 }
 
+// position finds the puzzle a request is about, or replies that there is none.
+func (s *Server) position(w http.ResponseWriter, r *http.Request) (id int64, ply int, rev *review.Review, before *chess.Position, ok bool) {
+	id, err1 := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	ply, err2 := strconv.Atoi(r.PathValue("ply"))
+	if err1 != nil || err2 != nil {
+		problem(w, http.StatusBadRequest, "Bad position.")
+		return
+	}
+	rev, _, err := s.lesson(r.Context(), id, ply)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		fail(w, err)
+		return
+	}
+	if err != nil || ply < 1 || ply > len(rev.Moves) || len(rev.Positions[ply-1].Lines) == 0 {
+		problem(w, http.StatusNotFound, "There is no such position.")
+		return
+	}
+	opt, err := chess.FEN(rev.Positions[ply-1].FEN)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	return id, ply, rev, chess.NewGame(opt).Position(), true
+}
+
+// offer is an answer to a puzzle that was shown as a good one. The engine may
+// see a close call differently the next time, but it has to keep its word.
+type offer struct {
+	practice.Key
+	uci string
+}
+
+// maxOthers is how many other answers to a puzzle are looked for.
+const maxOthers = 5
+
+// otherAnswers lists the moves that would count besides the engine's choice,
+// best first. More says there may be others still.
+func (s *Server) otherAnswers(w http.ResponseWriter, r *http.Request) {
+	id, ply, rev, before, ok := s.position(w, r)
+	if !ok {
+		return
+	}
+	if s.engineError != "" {
+		fail(w, errors.New(s.engineError))
+		return
+	}
+	// One more than needed for the engine's choice, and one for the mistake.
+	lines, err := s.explorer.Analyse(r.Context(), before.String(), presets["standard"], maxOthers+2)
+	if err != nil {
+		if r.Context().Err() == nil {
+			fail(w, err)
+		}
+		return
+	}
+	best, moves := rev.Positions[ply-1].Lines[0], []*review.Idea{}
+	for _, l := range review.Readable(before, lines, 10) {
+		// A search that ends halfway can list a move twice.
+		known := l.UCI == best.UCI || l.UCI == rev.Moves[ply-1].UCI || slices.ContainsFunc(moves, func(m *review.Idea) bool { return m.UCI == l.UCI })
+		if known || review.Loss(before, best, l) > 2*goodEnough {
+			continue
+		}
+		// That was a rough look. What is offered here must also be accepted as an answer.
+		v, err := s.judge(r.Context(), before, l.UCI, best)
+		if err != nil {
+			if r.Context().Err() == nil {
+				fail(w, err)
+			}
+			return
+		}
+		if v.Correct {
+			moves = append(moves, review.Improvement(before.Turn(), before, l))
+			s.offered.Store(offer{practice.Key{GameID: id, Ply: ply}, l.UCI}, true)
+		}
+	}
+	more := len(moves) >= maxOthers
+	reply(w, map[string]any{"moves": moves[:min(len(moves), maxOthers)], "more": more})
+}
+
 func (s *Server) answerPractice(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var in struct {
@@ -169,30 +247,13 @@ func (s *Server) answerPractice(w http.ResponseWriter, r *http.Request) {
 	if !read(w, r, &in) {
 		return
 	}
-	id, err1 := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	ply, err2 := strconv.Atoi(r.PathValue("ply"))
-	if err1 != nil || err2 != nil {
-		problem(w, http.StatusBadRequest, "Bad position.")
-		return
-	}
-	rev, _, err := s.lesson(ctx, id, ply)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		fail(w, err)
-		return
-	}
-	if err != nil || ply < 1 || ply > len(rev.Moves) || len(rev.Positions[ply-1].Lines) == 0 {
-		problem(w, http.StatusNotFound, "There is no such position.")
+	id, ply, rev, before, ok := s.position(w, r)
+	if !ok {
 		return
 	}
 	best := rev.Positions[ply-1].Lines[0]
-	opt, err := chess.FEN(rev.Positions[ply-1].FEN)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	before := chess.NewGame(opt).Position()
 
-	v := &verdict{}
+	v, err := &verdict{}, error(nil)
 	if in.UCI != "" {
 		legal := false
 		for _, m := range before.ValidMoves() {
@@ -202,7 +263,9 @@ func (s *Server) answerPractice(w http.ResponseWriter, r *http.Request) {
 			problem(w, http.StatusBadRequest, "That move is not legal here.")
 			return
 		}
-		if v, err = s.judge(ctx, before, in.UCI, best); err != nil {
+		if _, ok := s.offered.Load(offer{practice.Key{GameID: id, Ply: ply}, in.UCI}); ok {
+			v.Correct = true
+		} else if v, err = s.judge(ctx, before, in.UCI, best); err != nil {
 			if ctx.Err() == nil {
 				fail(w, err)
 			}

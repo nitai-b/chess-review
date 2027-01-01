@@ -20,7 +20,10 @@ const filter = $<HTMLSelectElement>('#theme-filter');
 const error = $('#error');
 const ground = createBoard($('#board'), (from, to) => attempt(from, to));
 
+interface Others { moves: Idea[]; more: boolean }
+
 let puzzle: Puzzle | undefined;
+let others: Promise<Others | undefined> | undefined; // what else would count, once the puzzle is settled
 let tried = false; // only the first attempt counts
 let request = 0;
 let today: Today | undefined;
@@ -57,12 +60,14 @@ function show(fen: string, options: { last?: string; open?: boolean; shapes?: Dr
 const arrow = (uci: string, brush: string): DrawShape => ({ orig: squares(uci)[0], dest: squares(uci)[1], brush });
 const side = (p: Puzzle) => (p.color === 'white' ? 'White' : 'Black');
 
-function ask() {
+/** Asks the question, or asks for yet another answer. */
+function ask(another = false) {
   stopPlaying();
+  scrollTo(0, 0);
   const p = puzzle!;
   show(p.fen, { last: p.lastMove, open: true });
   say(false,
-    headline('', `You're ${side(p)}. What beats `, written(p.played), '?'),
+    headline('', `You're ${side(p)}. What ${another ? 'else ' : ''}beats `, written(p.played), '?'),
     h('p', {}, `You ${p.takenBack ? 'nearly ' : ''}played it against ${p.opponent} on ${formatDate(p.endTime)}. Move a piece to answer.`),
     p.attempts ? h('p', { className: 'muted' }, p.streak ? `You've solved this ${p.streak === 1 ? 'once' : `${p.streak} times in a row`}.` : 'This one got you last time.') : '',
     buttons(button('See answer', () => answer(''))));
@@ -101,7 +106,7 @@ async function answer(uci: string, san = '', fen = '') {
   say(true,
     headline('wrong', 'Not quite. ', written(san), ' has a problem'),
     h('p', {}, ...words([v.note, v.threat?.text].filter(Boolean).join(' '))),
-    buttons(button('Try again', ask, true), v.threat ? showMe(ground, v.threat, (n) => showLine(v.threat!, n)) : '', button('See answer', () => answer(''))));
+    buttons(button('Try again', () => ask(), true), v.threat ? showMe(ground, v.threat, (n) => showLine(v.threat!, n)) : '', button('See answer', () => answer(''))));
 }
 
 function showLine(idea: Idea, count: number) {
@@ -109,25 +114,65 @@ function showLine(idea: Idea, count: number) {
   show(last.fen, { last: last.uci });
 }
 
+/** What to show about a solved puzzle: why the answer is good, why your move was not, or another good move. */
+type View = 'answer' | 'mistake' | number;
+
 function settled(v: Verdict, uci: string, san: string, fen: string) {
   const p = puzzle!;
-  if (uci) show(fen, { last: uci });
-  else show(p.fen, { last: p.lastMove, shapes: v.better ? [arrow(v.better.uci, 'green')] : [] });
-  const title = () => (!uci ? ['The answer is ', v.better ? written(v.better.san[0]) : 'not known'] : v.best ? ['Yes! ', written(san), ' is the best move'] : ['Yes, ', written(san), ' works']);
-  if (uci) hop();
   const { better } = v;
-  const wrong = v.played?.threat && { ...v.played.threat, text: `${v.played.note} ${v.played.threat.text}` };
-  // One explanation at a time: why the answer is good, or why your move was not.
-  const explain = (idea: Idea | undefined) => {
-    const other = idea === better ? wrong : better;
-    say(true,
-      headline(uci ? 'right' : '', ...title()),
-      idea ? h('p', {}, ...(idea === better && uci && !v.best ? ["The engine's choice: "] : []), ...words(idea.text)) : '',
-      other ? h('p', {}, link(other === wrong ? `Why not ${p.played}?` : `Why ${better!.san[0]}?`, () => { stopPlaying(); explain(other); })) : '',
-      buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), idea ? showMe(ground, idea, (n) => showLine(idea, n)) : '',
-        h('a', { className: 'button', href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See game')));
+  const threat = v.played?.threat;
+  let more: Others | undefined;
+  let failed = false;
+  let view: View = better ? 'answer' : 'mistake';
+  if (uci) hop();
+
+  const answerBoard = () => (uci ? show(fen, { last: uci }) : show(p.fen, { last: p.lastMove, shapes: better ? [arrow(better.uci, 'green')] : [] }));
+  const open = (to: View) => {
+    stopPlaying();
+    view = to;
+    if (to === 'answer') answerBoard();
+    else if (to === 'mistake') show(threat!.fen, { shapes: [arrow(threat!.uci, 'red')] });
+    else show(p.fen, { last: p.lastMove, shapes: [arrow(more!.moves[to].uci, 'green')] });
+    draw();
   };
-  explain(better ?? wrong);
+  const waiting = h('span', { className: 'muted' }, 'Looking for other good moves…');
+  const otherMoves = () => {
+    if (failed) return '';
+    if (!more) return waiting;
+    const n = more.moves.length;
+    return n ? link(`Also good (${n}${more.more ? '+' : ''})`, () => open(0)) : h('span', { className: 'muted' }, 'No other move is as good.');
+  };
+  const draw = () => {
+    const idea = view === 'answer' ? better : view === 'mistake' ? threat : more!.moves[view];
+    const title = view === 'mistake' && better ? headline('wrong', 'Why not ', written(p.played), '?')
+      : typeof view === 'number' ? headline('right', 'Other good moves')
+      : !uci ? headline('', 'The answer is ', better ? written(better.san[0]) : 'not known')
+      : v.best ? headline('right', 'Yes! ', written(san), ' is the best move') : headline('right', 'Yes, ', written(san), ' works');
+    const text = !idea ? '' : view === 'mistake' ? `${v.played!.note} ${idea.text}` : view === 'answer' && uci && !v.best ? `The engine's choice: ${idea.text}` : idea.text;
+    say(true, title,
+      typeof view === 'number' ? h('div', { className: 'choices' }, ...more!.moves.map((m, i) => {
+        const b = button(m.san[0], () => open(i));
+        b.setAttribute('aria-pressed', String(i === view));
+        return b;
+      })) : '',
+      text ? h('p', {}, ...words(text)) : '',
+      typeof view === 'number' ? h('p', {}, link('Back', () => open(better ? 'answer' : 'mistake'))) : h('div', { className: 'links' },
+        view !== 'answer' && better ? link(`Why ${better.san[0]}?`, () => open('answer')) : '',
+        view !== 'mistake' && threat ? link(`Why not ${p.played}?`, () => open('mistake')) : '',
+        otherMoves(),
+        h('a', { href: `/game/?id=${p.gameId}&ply=${p.ply}` }, 'See game')),
+      buttons(button(today && today.done >= today.goal ? 'One more' : 'Next puzzle', next, true), button('Try another', () => ask(true)),
+        idea ? showMe(ground, idea, (n) => showLine(idea, n)) : ''));
+  };
+  answerBoard();
+  draw();
+
+  others ??= api<Others>(`/practice/${p.gameId}/${p.ply}/others`).catch(() => undefined);
+  others.then((found) => {
+    if (found) more = { ...found, moves: found.moves.filter((m) => m.uci !== uci) };
+    else failed = true;
+    waiting.replaceWith(otherMoves()); // does nothing once something else is said
+  });
 }
 
 async function next() {
@@ -151,6 +196,7 @@ async function next() {
     $('#layout').hidden = !res.puzzle;
     $('#done').hidden = !!res.puzzle;
     puzzle = res.puzzle;
+    others = undefined;
     tried = false;
     if (puzzle) {
       ground.redrawAll(); // the board may have been hidden until now

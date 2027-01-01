@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -34,6 +35,7 @@ while read -r line; do
       esac
       [ $side = b ] && [ "$move" = e7e5 ] && case "$pos" in *"/4p3/4P3/"*) move=b8c6 ;; esac
       echo "info depth 1 multipv 1 score cp $cp pv $move"
+      [ $move = g1f3 ] && echo "info depth 1 multipv 2 score cp 0 pv b1c3"
       echo "bestmove $move" ;;
   esac
 done
@@ -151,6 +153,25 @@ func TestMatch(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &p)
 	if p.Puzzle.Ply != 3 || p.Puzzle.Played != "Qh5" || !p.Puzzle.TakenBack {
 		t.Errorf("puzzle: %s", w.Body)
+	}
+
+	// Every other answer offered has to count as one.
+	w = httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", fmt.Sprintf("/api/practice/%d/3/others", p.Puzzle.GameID), nil))
+	var others struct{ Moves []review.Idea }
+	json.Unmarshal(w.Body.Bytes(), &others)
+	if w.Code != 200 || len(others.Moves) == 0 {
+		t.Errorf("others: %d %s", w.Code, w.Body)
+	}
+	for _, m := range others.Moves {
+		if m.UCI == "g1f3" || m.UCI == "d1h5" || m.Text == "" {
+			t.Errorf("other answer: %+v", m)
+		}
+	}
+	w = httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/practice/999/3/others", nil))
+	if w.Code != 404 {
+		t.Errorf("others of no game: %d", w.Code)
 	}
 
 	// A match that is given up before the first move leaves no trace.

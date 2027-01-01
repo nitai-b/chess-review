@@ -72,7 +72,7 @@ func (r *Review) Explain(you chess.Color, want func(Move) bool) {
 			m.Note = r.Opening.Name + "."
 		}
 		if m.Class == Good && best != nil {
-			m.Better = improvement(you, before, *best)
+			m.Better = Improvement(you, before, *best)
 		}
 	}
 }
@@ -137,7 +137,7 @@ func ExplainSlip(you chess.Color, before *chess.Position, uci string, best, repl
 		ideal, bestMate = good.settled(me), mateIn(best.Score, me)
 	}
 	if best != nil {
-		e.Better = improvement(you, before, *best)
+		e.Better = Improvement(you, before, *best)
 	}
 
 	if reply != nil && len(reply.SAN) > 0 {
@@ -248,8 +248,8 @@ func explainLoss(e *Explanation, you chess.Color, before *chess.Position, m *che
 	}
 }
 
-// improvement explains the best line.
-func improvement(you chess.Color, before *chess.Position, best Line) *Idea {
+// Improvement explains a good line, seen from the side to move.
+func Improvement(you chess.Color, before *chess.Position, best Line) *Idea {
 	if len(best.SAN) == 0 {
 		return nil
 	}
