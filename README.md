@@ -90,12 +90,13 @@ running and use `make dev`.
   hanging than you used to.
 - On a phone, open the Tailscale address and use "Add to Home Screen" to get it as an app.
 - **Play** is a full game against Stockfish, with a warning when you are about to blunder; see below.
-- In a game, the coach walks you through the moments that mattered; "Show me" plays a line on the
+- In a game, "Next highlight" plays the moves and stops at the moments that mattered, good and bad. At your own
+  mistakes you can look for a better move, with a hint if you want one. That does not count as practice. "Show me" plays a line on the
   board. "Show engine details" adds the scores and engine lines.
 - **Ask about this game** is a chat with the coach, one per game. It needs
   [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex)
   installed and signed in on the computer that runs the app; see below.
-- Arrow keys step, `N` goes to the next moment, `F` flips the board. Drag a piece to try something
+- Arrow keys step, `N` presses the big button, `F` flips the board. Drag a piece to try something
   else. Pawns promote to a queen there.
 - Quick, Standard and Deep search 150 thousand, 500 thousand and 2 million nodes per position.
 - Variants such as Chess960 are skipped.

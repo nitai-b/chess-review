@@ -14,6 +14,11 @@ import Base from '../layouts/Base.astro';
       <p id="subtitle" class="muted"></p>
     </header>
 
+    <div id="walk" hidden>
+      <a href="/games/" class="leave" aria-label="Back to your games">✕</a>
+      <div id="track" role="progressbar" aria-label="Review progress" aria-valuemin="0" title="Jump to a moment"><div class="fill"></div><div class="spots"></div></div>
+    </div>
+
     <div id="layout" hidden>
       <section class="play" aria-label="Board">
         <div class="player" id="top"></div>
@@ -22,15 +27,17 @@ import Base from '../layouts/Base.astro';
           <div class="board-box"><div id="board"></div></div>
         </div>
         <div class="player" id="bottom"></div>
-        <div class="controls">
-          <button id="previous" aria-label="Previous move" title="Left arrow">◀</button>
-          <button id="forward" aria-label="Next move" title="Right arrow">▶</button>
-          <button id="flip" aria-label="Flip the board" title="Flip the board (F)">⇅</button>
-          <button id="guide" class="primary" title="N" hidden></button>
-        </div>
       </section>
 
       <section class="notes" aria-label="Review">
+        <section class="dock" aria-label="Coach">
+        <div class="controls">
+          <button id="previous" aria-label="Previous move" title="Left arrow">◀</button>
+          <button id="answer" hidden>Show answer</button>
+          <button id="guide" class="primary" title="N" hidden></button>
+          <button id="forward" aria-label="Next move" title="Right arrow">▶</button>
+          <button id="flip" aria-label="Flip the board" title="Flip the board (F)">⇅</button>
+        </div>
         <div class="coach">
           <img src="/knight.svg" alt="" />
           <div class="bubble">
@@ -54,6 +61,7 @@ import Base from '../layouts/Base.astro';
             <div id="coach" aria-live="polite"></div>
           </div>
         </div>
+        </section>
         <section id="chat" class="panel pad" aria-label="Questions" hidden>
           <div class="chat-head">
             <h2>Ask about this game</h2>

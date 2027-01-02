@@ -11,7 +11,7 @@ export const squares = (uci: string) => [uci.slice(0, 2), uci.slice(2, 4)] as [K
 
 export function createBoard(el: HTMLElement, onMove: (from: Key, to: Key) => void) {
   const ground = Chessground(el, {
-    animation: { duration: 180 },
+    animation: { duration: 220 },
     movable: { free: false, showDests: true, events: { after: onMove } },
     premovable: { enabled: false },
     drawable: { brushes: {

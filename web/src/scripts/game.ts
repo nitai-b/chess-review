@@ -1,3 +1,4 @@
+import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, type Square } from 'chess.js';
 import {
@@ -7,7 +8,7 @@ import {
 import { createBoard, destinations, ideaView, moveShapes, play, playOut, squares, stopPlaying, type Step } from './board';
 import { createChat } from './chat';
 import { createGraph } from './graph';
-import { move as written, words } from './san';
+import { move as written, speak, words } from './san';
 
 const slips: Class[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const quiet: Class[] = ['best', 'excellent', 'good', 'book', 'forced']; // no mark in the move list
@@ -19,6 +20,14 @@ let username = '';
 let you: Move['color'] | undefined; // undefined when it is someone else's game
 let moments: number[] = []; // the plies worth a look, in order
 let wrapped = false; // the walk-through is at its closing words
+let walking: number | undefined; // the timer that plays the game on to the next moment
+const pace = 700; // milliseconds per move, slow enough to follow
+
+// Finding a better move than the one played at `ply`. The board then shows the position before it.
+interface Verdict { correct: boolean; best: boolean; note?: string; threat?: Idea }
+interface Fix { ply: number; hints: number; tried?: Step; verdict?: Verdict; error?: string }
+let fixing: Fix | undefined;
+const settled = new Map<number, 'fixed' | 'seen'>(); // mistakes whose answer may be shown, by ply
 let review: Review | undefined;
 let fens: string[] = [];
 let steps: Step[] = [];
@@ -37,7 +46,7 @@ let asking: AbortController | undefined;
 
 const ground = createBoard($('#board'), (from, to) => tryMove(from, to));
 
-const currentFen = () => (branchAt ? branch[branchAt - 1].fen : fens[ply]);
+const currentFen = () => (fixing?.tried ? fixing.tried.fen : branchAt ? branch[branchAt - 1].fen : fens[ply]);
 
 function load(g: Game) {
   game = g;
@@ -57,15 +66,23 @@ function load(g: Game) {
 // --- moving around ---
 
 function go(to: number) {
-  stopPlaying();
+  halt();
   wrapped = false;
   leaveBranch();
   ply = Math.max(0, Math.min(fens.length - 1, to));
   render();
 }
 
+/** Stops whatever moves the pieces by itself. */
+function halt() {
+  stopPlaying();
+  clearTimeout(walking);
+  walking = undefined;
+}
+
 function leaveBranch() {
   asking?.abort();
+  fixing = undefined;
   branch = [];
   branchAt = 0;
   branchLines = undefined;
@@ -74,7 +91,7 @@ function leaveBranch() {
 }
 
 function step(by: 1 | -1) {
-  stopPlaying();
+  halt();
   if (!branch.length) return go(ply + by);
   if (by < 0 && branchAt <= 1) return go(home);
   const next = Math.min(branch.length, branchAt + by);
@@ -84,7 +101,8 @@ function step(by: 1 | -1) {
 }
 
 function tryMove(from: Key, to: Key) {
-  stopPlaying();
+  halt();
+  if (fixing) return attempt(from, to);
   const chess = new Chess(currentFen());
   const m = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
   const known = branch[branchAt];
@@ -98,7 +116,7 @@ function tryMove(from: Key, to: Key) {
 
 /** Puts the first `count` moves of an engine line on the board. */
 function playLine(line: Line, count: number) {
-  stopPlaying();
+  halt();
   if (!branchAt) home = ply;
   branchText = '';
   branch = [...branch.slice(0, branchAt), ...playOut(currentFen(), line.san)];
@@ -140,20 +158,107 @@ function pickMoments(r: Review): number[] {
   const mine = r.moves.map((m, i) => ({ ...m, ply: i + 1 })).filter((m) => !you || m.color === you);
   const of = (...which: Class[]) => mine.filter((m) => which.includes(m.class));
   const costly = of('mistake', 'miss', 'blunder').sort((a, b) => b.loss - a.loss).slice(0, 6);
-  const fine = of('brilliant', 'great').slice(0, 2);
+  // What went well: special moves first, then good ones the coach can say more about, and a mate in any case.
+  const mate = mine.filter((m) => m.san.endsWith('#'));
+  const special = of('brilliant', 'great').slice(0, 2);
+  const solid = of('best').filter((m) => !m.san.endsWith('#') && /\. ./.test(m.note)).slice(0, Math.max(0, 2 - special.length));
+  const fine = [...special, ...solid, ...mate.filter((m) => !special.includes(m))];
   const all = [...(costly.length ? costly : of('inaccuracy').slice(0, 3)), ...fine];
   return all.map((m) => m.ply).sort((a, b) => a - b);
 }
 
-/** Goes on with the walk-through from wherever the board is. */
-function nextMoment() {
-  if (!moments.length) return;
-  const at = branch.length ? home : ply;
-  const next = wrapped ? moments[0] : moments.find((p) => p > at);
-  if (next !== undefined) return go(next);
-  go(fens.length - 1);
-  wrapped = true;
+/** Where the walk-through is, whatever the board shows. */
+const here = () => (fixing ? fixing.ply : branch.length ? home : ply);
+
+/** Plays the game on to the next moment, or to its end. */
+function walk() {
+  const again = wrapped;
+  const from = again ? 0 : here();
+  const replay = !!fixing; // the move that was fixed is still to be played
+  go(from);
+  const last = fens.length - 1;
+  if (from === last) {
+    wrapped = true;
+    return render();
+  }
+  const target = moments.find((p) => p > from) ?? last;
+  const tick = () => {
+    ply++;
+    walking = ply < target ? window.setTimeout(tick, pace) : undefined;
+    render();
+  };
+  walking = window.setTimeout(tick, replay || again ? pace : 150);
   render();
+}
+
+/** The one big button: what it does depends on where you are. */
+function guide(): { label: string; act: () => void } {
+  if (walking) return { label: 'Pause', act: () => { halt(); render(); } };
+  if (fixing) {
+    if (fixing.tried && !fixing.verdict) return { label: 'Checking…', act: () => {} };
+    if (fixing.verdict?.correct) return { label: 'Next highlight', act: walk };
+    if (fixing.verdict) return { label: 'Try again', act: () => fix(fixing!.ply, fixing!.hints) };
+    return { label: 'Hint', act: () => { fixing!.hints = Math.min(2, fixing!.hints + 1); render(); } };
+  }
+  if (!branchAt && open(ply)) return { label: 'Fix move', act: () => fix(ply) };
+  const at = here();
+  if (wrapped) return { label: 'Start over', act: walk };
+  if (at === fens.length - 1) return { label: 'Finish', act: walk };
+  return { label: moments.some((p) => p > at) ? (at ? 'Next highlight' : 'Start') : 'Play to the end', act: walk };
+}
+
+// --- fixing a mistake ---
+
+/** Whether the move at a ply is the player's mistake with its answer still hidden. */
+function open(at: number): boolean {
+  const m = review?.moves[at - 1];
+  return !!m && m.color === you && !settled.has(at) && ['mistake', 'miss', 'blunder'].includes(m.class) && !!review!.positions[at - 1].lines.length;
+}
+
+function fix(at: number, hints = 0) {
+  go(at - 1);
+  fixing = { ply: at, hints };
+  render();
+}
+
+function reveal(at: number) {
+  settled.set(at, 'seen');
+  go(at);
+}
+
+async function attempt(from: Key, to: Key) {
+  const mine = fixing!;
+  const chess = new Chess(fens[mine.ply - 1]);
+  const m = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
+  mine.tried = { san: m.san, uci: m.lan, fen: chess.fen() };
+  mine.error = undefined;
+  render();
+  try {
+    // A retry, so that it does not count as practice: the move is fresh in mind.
+    const verdict = await api<Verdict>(`/practice/${id}/${mine.ply}`, { method: 'POST', body: { uci: m.lan, retry: true } });
+    if (mine !== fixing) return;
+    mine.verdict = verdict;
+    if (verdict.correct) settled.set(mine.ply, 'fixed');
+  } catch (e) {
+    if (mine !== fixing) return;
+    mine.tried = undefined;
+    mine.error = message(e);
+  }
+  render();
+}
+
+/** What the board points at while fixing. */
+function fixShapes(f: Fix): DrawShape[] {
+  const [orig, dest] = squares(review!.positions[f.ply - 1].lines[0].uci);
+  if (!f.tried) return f.hints > 1 ? [{ orig, dest, brush: 'yellow' }] : f.hints ? [{ orig, brush: 'yellow' }] : [];
+  const { verdict, tried } = f;
+  if (!verdict) return [];
+  const at = squares(tried.uci)[1];
+  if (verdict.correct) return [{ orig: at, label: { text: '✓', fill: '#35803f' } }];
+  const bad: DrawShape = { orig: at, label: { text: '✕', fill: '#b3261e' } };
+  if (!verdict.threat) return [bad];
+  const [a, b] = squares(verdict.threat.uci);
+  return [{ orig: a, dest: b, brush: 'red' }, bad];
 }
 
 function nextOf(c: Class, color: Move['color']) {
@@ -171,14 +276,16 @@ function render() {
   const fen = currentFen();
   const chess = new Chess(fen);
   const turn = chess.turn() === 'w' ? 'white' : 'black';
-  const last = branchAt ? branch[branchAt - 1] : steps[ply - 1];
+  const last = fixing?.tried ?? (branchAt ? branch[branchAt - 1] : steps[ply - 1]);
 
-  const move = branchAt ? undefined : review?.moves[ply - 1];
-  const shapes = move ? moveShapes(move) : [];
+  const move = branchAt || fixing ? undefined : review?.moves[ply - 1];
+  // An arrow to the better move would give the answer away.
+  const shapes = fixing ? fixShapes(fixing) : move && !walking ? moveShapes(open(ply) ? { ...move, better: undefined } : move) : [];
+  const still = !!fixing?.tried;
   ground.set({
     fen, orientation, turnColor: turn, check: chess.inCheck(),
     lastMove: last ? squares(last.uci) : undefined,
-    movable: { color: turn, dests: destinations(chess) },
+    movable: { color: still ? undefined : turn, dests: still ? new Map() : destinations(chess) },
     drawable: { autoShapes: shapes },
   });
 
@@ -186,7 +293,8 @@ function render() {
   renderPlayers();
   renderCoach(move, chess);
   renderGuide();
-  chat?.suggest(move && move.color === (you ?? move.color) ? move : undefined);
+  renderTrack();
+  chat?.suggest(!walking && move && move.color === (you ?? move.color) ? move : undefined);
   renderLines();
   renderMoves();
   moveGraph?.(ply);
@@ -250,10 +358,33 @@ function renderPlayers() {
 }
 
 function renderGuide() {
-  const b = $('#guide');
-  b.hidden = !review || !moments.length;
-  const at = branch.length ? home : ply;
-  b.textContent = wrapped ? 'Start over' : at < moments[0] ? 'Show me' : moments.some((p) => p > at) ? 'Next moment' : 'Wrap up';
+  const b = $<HTMLButtonElement>('#guide');
+  b.hidden = !review;
+  if (!review) return;
+  const { label } = guide();
+  if (b.textContent !== label) b.textContent = label;
+  b.disabled = label === 'Checking…' || (label === 'Hint' && fixing!.hints > 1);
+  const asked = !!fixing && !fixing.verdict?.correct;
+  $('#answer').hidden = !asked;
+  for (const el of ['#previous', '#forward', '#flip']) $(el).hidden = asked;
+}
+
+/** How far the walk-through is, with a dot for every moment. */
+function renderTrack() {
+  const walkable = !!review;
+  $('#walk').hidden = !walkable;
+  $('#layout').classList.toggle('walk', walkable);
+  if (!review) return;
+  const last = fens.length - 1;
+  const at = here();
+  const track = $('#track');
+  track.setAttribute('aria-valuemax', String(last));
+  track.setAttribute('aria-valuenow', String(at));
+  track.setAttribute('aria-valuetext', `Move ${at} of ${last}`);
+  $('#track .fill').style.width = `${last ? (at / last) * 100 : 0}%`;
+  $('#track .spots').replaceChildren(...moments.map((p) => h('i', {
+    className: p <= at ? 'past' : '', style: `left: ${(p / last) * 100}%; --c: var(--${settled.get(p) === 'fixed' ? 'best' : review!.moves[p - 1].class})`,
+  })));
 }
 
 function result(): string {
@@ -263,6 +394,39 @@ function result(): string {
   return (game.outcome === '1-0') === (you === 'white') ? `You beat ${them.name}` : `You lost to ${them.name}`;
 }
 
+/** What to say while a mistake is being fixed. */
+function fixWords(f: Fix): (Node | string)[] {
+  const m = review!.moves[f.ply - 1];
+  const { tried, verdict } = f;
+  if (!tried) {
+    return [
+      h('div', { className: 'headline' }, h('span', {}, `You're ${m.color === 'white' ? 'White' : 'Black'}. What beats `, written(m.san), '?')),
+      f.error ? h('p', { className: 'error' }, f.error) : h('p', {}, f.hints > 1 ? 'Play the move the arrow shows.' : f.hints ? 'Move this piece. But where to?' : 'Move a piece to try your idea.')];
+  }
+  if (!verdict) return [h('div', { className: 'headline' }, `Checking ${tried.san}…`)];
+  if (verdict.correct) {
+    return [
+      h('div', { className: 'headline good' }, h('span', {}, verdict.best ? 'Yes! ' : 'Yes, ', written(tried.san), verdict.best ? ' is the best move' : ' works')),
+      m.better ? h('p', {}, ...words(verdict.best ? m.better.text : `The engine's choice: ${m.better.text}`)) : ''];
+  }
+  const { threat } = verdict;
+  return [
+    h('div', { className: 'headline bad' }, h('span', {}, 'Not quite. ', written(tried.san), ' has a problem')),
+    h('p', {}, ...words([verdict.note, threat?.text].filter(Boolean).join(' ')))];
+}
+
+/** What to say about a mistake that is still to be fixed, without giving the answer away. */
+function openWords(m: Move): (Node | string)[] {
+  const at = ply;
+  return [
+    h('p', {}, ...(m.cause?.startsWith('misses') ? ['There was something stronger. Can you find it?'] : words(m.note))),
+    h('div', { className: 'links' },
+      m.threat ? h('button', { className: 'link', onclick: () => watchIdea(m.threat!, at) }, '▶ What happens next') : '',
+      h('button', { className: 'link', onclick: () => reveal(at) }, 'Show answer'))];
+}
+
+const tone = (c: Class) => (c === 'blunder' ? 'bad' : slips.includes(c) ? 'warn' : 'good');
+
 function intro(r: Review): Node[] {
   const n = moments.length;
   const slipped = moments.filter((p) => slips.includes(r.moves[p - 1].class)).length;
@@ -270,15 +434,19 @@ function intro(r: Review): Node[] {
     : !slipped ? `No real mistakes, and ${n === 1 ? 'one move' : `${n} moves`} to be proud of. Have a look!`
     : `I found ${n === 1 ? 'one moment' : `${n} moments`} worth a look. We'll go through ${n === 1 ? 'it' : 'them one by one'}.`;
   return [
+    h('div', { className: 'kicker small' }, result()),
     h('div', { className: 'headline' }, you ? `You played with ${Math.round(r[you].accuracy)}% accuracy` : 'Ready when you are'),
     h('p', {}, found),
-    h('p', { className: 'muted' }, 'You can move the pieces at any time to try your own idea.')];
+    h('p', { className: 'muted extra' }, 'You can move the pieces at any time to try your own idea.')];
 }
 
-function closing(r: Review): Node[] {
-  const slipped = moments.some((p) => slips.includes(r.moves[p - 1].class));
+function closing(r: Review): (Node | string)[] {
+  const mistakes = moments.filter((p) => r.moves[p - 1].color === you && ['mistake', 'miss', 'blunder'].includes(r.moves[p - 1].class));
+  const slipped = mistakes.length;
+  const fixed = mistakes.filter((p) => settled.get(p) === 'fixed').length;
   return [
-    h('div', { className: 'headline' }, "That's the whole game"),
+    h('div', { className: 'headline good' }, 'Review complete!'),
+    fixed ? h('p', {}, h('strong', {}, `You fixed ${fixed} of ${slipped} ${slipped === 1 ? 'mistake' : 'mistakes'}.`)) : '',
     h('p', {}, slipped ? 'Finding the right move yourself is what makes it stick. Your mistakes are waiting as puzzles.' : 'Clean work. Ready for another one?'),
     h('div', { className: 'buttons' }, slipped ? h('a', { className: 'button', href: '/practice/' }, 'Practice my mistakes') : '', h('a', { className: 'button', href: '/games/' }, 'Pick another game'))];
 }
@@ -288,8 +456,14 @@ function renderCoach(move: Move | undefined, chess: Chess) {
   const e = evaluation(chess);
   const stand = e && standing(e.win, you);
   const score = e && h('span', { className: 'engine' }, ` ${formatScore(e.score, e.win)}`);
-  const pill = stand ? h('div', { className: `standing ${stand.tone}` }, stand.text, score ?? '') : '';
+  const pill = stand && !(chess.isCheckmate() && !branchAt) ? h('div', { className: `standing ${stand.tone}${branchAt ? '' : ' extra'}` }, stand.text, score ?? '') : '';
   coach.hidden = !review && !branchAt && !$('#working').hidden;
+  if (fixing) return coach.replaceChildren(...fixWords(fixing));
+  if (walking) {
+    const m = review!.moves[ply - 1];
+    const says = m && (m.san.startsWith('O-O-O') ? 'Castles long' : m.san.startsWith('O-O') ? 'Castles short' : speak(m.san));
+    return coach.replaceChildren(h('p', { className: 'playing' }, m ? h('strong', {}, `${m.number}${m.color === 'white' ? '.' : '…'} ${m.san}`) : 'From the start', m ? ` ${says}` : ''));
+  }
   if (branchAt) {
     coach.replaceChildren(
       h('div', { className: 'headline' }, branchText ? "Here's how it goes" : 'Trying your idea'),
@@ -307,17 +481,30 @@ function renderCoach(move: Move | undefined, chess: Chess) {
   coach.replaceChildren(
     h('div', { className: 'kicker' }, h('span', {}, `${you === move.color ? 'Your move' : you ? "Your opponent's move" : move.color === 'white' ? 'White' : 'Black'} ${move.number}`),
       nth >= 0 ? h('span', {}, `${nth + 1} of ${moments.length}`) : ''),
-    h('div', { className: 'headline' }, mark(move.class), h('span', {}, written(move.san), ` ${classes[move.class].phrase}`)),
+    h('div', { className: `headline ${tone(move.class)}` }, mark(move.class), h('span', {}, written(move.san), ` ${classes[move.class].phrase}`)),
+    ...(open(ply) ? [...openWords(move), pill] : explained(move, pill)));
+}
+
+function explained(move: Move, pill: Node | string): (Node | string)[] {
+  const at = ply;
+  return [
     h('p', {}, ...words(move.note)),
+    // On phones this stands in for the boxes below, so the board stays in view.
+    h('div', { className: 'brief' },
+      move.better && slips.includes(move.class) ? h('p', {}, h('strong', {}, 'Better: '), ...words(move.better.text)) : '',
+      h('div', { className: 'links' },
+        move.better ? h('button', { className: 'link', onclick: () => watchIdea(move.better!, at - 1) }, `▶ Show ${move.better.san[0]}`) : '',
+        move.threat ? h('button', { className: 'link', onclick: () => watchIdea(move.threat!, at) }, '▶ What happens next') : '')),
     pill,
     move.better ? ideaView(slips.includes(move.class) ? 'Better was' : 'Slightly better', move.better, 'green',
       () => watchIdea(move.better!, ply - 1), (n) => showIdea(move.better!, ply - 1, n)) : '',
     move.threat ? ideaView('What happens next', move.threat, 'red', () => watchIdea(move.threat!, ply), (n) => showIdea(move.threat!, ply, n)) : '',
-    move.spent !== undefined ? h('p', { className: 'muted engine' }, `${move.spent < 10 ? move.spent.toFixed(1) : Math.round(move.spent)} seconds spent`) : '');
+    move.spent !== undefined ? h('p', { className: 'muted engine' }, `${move.spent < 10 ? move.spent.toFixed(1) : Math.round(move.spent)} seconds spent`) : ''];
 }
 
 /** Plays an explained line by itself. On a phone the board may be off screen. */
 function watchIdea(idea: Idea, from: number) {
+  halt();
   const top = $('.play').getBoundingClientRect().top;
   if (top < 0) $('.play').scrollIntoView({ behavior: 'smooth' });
   play(ground, idea, (n) => showIdea(idea, from, n));
@@ -325,6 +512,7 @@ function watchIdea(idea: Idea, from: number) {
 
 function renderLines() {
   const box = $('#lines');
+  if (walking || fixing || open(ply) || open(ply + 1)) return void (box.hidden = true); // it would give the answer away
   const lines = branchAt ? branchLines : review?.positions[ply].lines;
   if (!lines) {
     // Hold the previous lines, dimmed, until the engine answers.
@@ -468,7 +656,16 @@ function showReview() {
 
 $('#previous').addEventListener('click', () => step(-1));
 $('#forward').addEventListener('click', () => step(1));
-$('#guide').addEventListener('click', nextMoment);
+$('#guide').addEventListener('click', () => guide().act());
+$('#answer').addEventListener('click', () => fixing && reveal(fixing.ply));
+$('#track').addEventListener('click', (e) => {
+  if (!moments.length) return;
+  const box = $('#track').getBoundingClientRect();
+  const at = ((e.clientX - box.left) / box.width) * (fens.length - 1);
+  go(moments.reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a)));
+});
+// On phones the coach is docked at the bottom. It makes way once you scroll on to the rest of the page.
+new IntersectionObserver(([e]) => $('#layout').classList.toggle('away', !e.isIntersecting), { threshold: 0.35 }).observe($('.board-row'));
 const flip = () => { orientation = orientation === 'white' ? 'black' : 'white'; render(); };
 $('#flip').addEventListener('click', flip);
 $('#review').addEventListener('click', () => startReview($<HTMLSelectElement>('#preset').value));
@@ -490,7 +687,7 @@ showDetails();
 document.addEventListener('keydown', (e) => {
   if (!game || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.('select, input, textarea')) return;
   const action = {
-    ArrowLeft: () => step(-1), ArrowRight: () => step(1), Home: () => go(0), End: () => go(fens.length - 1), f: flip, n: nextMoment,
+    ArrowLeft: () => step(-1), ArrowRight: () => step(1), Home: () => go(0), End: () => go(fens.length - 1), f: flip, n: () => review && guide().act(),
   }[e.key];
   if (!action) return;
   e.preventDefault();
@@ -509,6 +706,7 @@ try {
     g.url.startsWith('http') ? h('a', { href: g.url, target: '_blank', rel: 'noreferrer' }, 'Open on chess.com') : '');
   $('#layout').hidden = false;
   ply = Math.max(0, Math.min(fens.length - 1, Number(params.get('ply')) || 0));
+  if (ply) settled.set(ply, 'seen'); // the page that links here has already told
   if (state.engineError) {
     $('#review-error').textContent = state.engineError;
     $<HTMLButtonElement>('#review').disabled = true;
