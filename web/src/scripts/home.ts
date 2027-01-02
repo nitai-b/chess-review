@@ -84,7 +84,7 @@ function showHanging({ hanging: { recent, before, change } }: Home) {
     '': "I'll show how this changes after 40 reviewed games.",
   }[change];
   $('#hanging').replaceChildren(h('h2', {}, 'Piece safety'), ...(recent.moves
-    ? [h('p', {}, now), h('p', { className: 'muted' }, trend)]
+    ? [h('p', {}, now), h('p', { className: 'muted' }, trend), h('p', {}, h('a', { href: '/progress/' }, 'See your progress'))]
     : [h('p', { className: 'muted' }, 'This fills in once a few games are reviewed.')]));
 }
 

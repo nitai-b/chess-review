@@ -419,7 +419,10 @@ func (s *Store) Game(ctx context.Context, id int64) (Game, error) {
 type Result struct {
 	ID          int64
 	EndTime     int64
+	TimeClass   string
 	TimeControl string
+	Rated       bool
+	Rating      int // the player's, after the game
 	White       bool
 	Opponent    string
 	Points      float64  // 1, 0.5 or 0
@@ -440,7 +443,7 @@ func (s *Store) Count(ctx context.Context, f Filter) (n int, err error) {
 // Limit and Offset aside.
 func (s *Store) Results(ctx context.Context, f Filter) ([]Result, error) {
 	from, args := f.from()
-	rows, err := s.db.QueryContext(ctx, `SELECT g.id, g.end_time, g.time_control, g.time_class = '`+Computer+`', g.white, g.black, g.outcome, g.opening,
+	rows, err := s.db.QueryContext(ctx, `SELECT g.id, g.end_time, g.time_class, g.time_control, g.rated, g.white, g.white_rating, g.black, g.black_rating, g.outcome, g.opening,
 		r.white_accuracy, r.black_accuracy, COALESCE(r.created_at, 0)`+from+` ORDER BY g.end_time DESC, g.id DESC`, args...)
 	if err != nil {
 		return nil, err
@@ -450,14 +453,16 @@ func (s *Store) Results(ctx context.Context, f Filter) ([]Result, error) {
 	for rows.Next() {
 		var r Result
 		var white, black, outcome string
+		var whiteRating, blackRating int
 		var whiteAcc, blackAcc *float64
-		if err := rows.Scan(&r.ID, &r.EndTime, &r.TimeControl, &r.Computer, &white, &black, &outcome, &r.Opening, &whiteAcc, &blackAcc, &r.ReviewedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.EndTime, &r.TimeClass, &r.TimeControl, &r.Rated, &white, &whiteRating, &black, &blackRating, &outcome, &r.Opening, &whiteAcc, &blackAcc, &r.ReviewedAt); err != nil {
 			return nil, err
 		}
+		r.Computer = r.TimeClass == Computer
 		r.White = strings.EqualFold(white, f.Username)
-		r.Opponent, r.Accuracy = white, blackAcc
+		r.Opponent, r.Accuracy, r.Rating = white, blackAcc, blackRating
 		if r.White {
-			r.Opponent, r.Accuracy = black, whiteAcc
+			r.Opponent, r.Accuracy, r.Rating = black, whiteAcc, whiteRating
 		}
 		switch {
 		case outcome == "1/2-1/2":

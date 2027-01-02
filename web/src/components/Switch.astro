@@ -1,10 +1,13 @@
 ---
-interface Props { current: 'puzzles' | 'notation' }
-const { current } = Astro.props;
-const all = [{ key: 'puzzles', href: '/practice/', label: 'Puzzles' }, { key: 'notation', href: '/notation/', label: 'Notation' }];
+const groups = {
+  Practice: [{ href: '/practice/', label: 'Puzzles' }, { href: '/notation/', label: 'Notation' }],
+  Habits: [{ href: '/patterns/', label: 'Habits' }, { href: '/progress/', label: 'Progress' }],
+};
+interface Props { group: keyof typeof groups; current: string }
+const { group, current } = Astro.props;
 ---
-<nav class="switch" aria-label="Practice">
-  {all.map((t) => <a href={t.href} aria-current={current === t.key ? 'page' : undefined}>{t.label}</a>)}
+<nav class="switch" aria-label={group}>
+  {groups[group].map((t) => <a href={t.href} aria-current={current === t.href ? 'page' : undefined}>{t.label}</a>)}
 </nav>
 
 <style>

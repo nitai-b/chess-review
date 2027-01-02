@@ -71,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /mcp/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
 	mux.HandleFunc("POST /api/eval", s.eval)
 	mux.HandleFunc("GET /api/patterns", s.patterns)
+	mux.HandleFunc("GET /api/progress", s.progress)
 	mux.HandleFunc("GET /api/play", s.play)
 	mux.HandleFunc("POST /api/play", s.startMatch)
 	mux.HandleFunc("POST /api/play/{id}/move", s.playMove)
@@ -297,6 +298,19 @@ func (s *Server) patterns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, patterns.Summarise(results, digests))
+}
+
+// progress lists the chess.com games for the Progress page. The page adds them
+// up by month itself, since only the browser knows the player's time zone.
+func (s *Server) progress(w http.ResponseWriter, r *http.Request) {
+	results, digests, err := s.history(r.Context())
+	if err != nil {
+		if r.Context().Err() == nil {
+			fail(w, err)
+		}
+		return
+	}
+	reply(w, patterns.Progress(online(results), digests))
 }
 
 func (s *Server) load(w http.ResponseWriter, r *http.Request) (store.Game, bool) {
