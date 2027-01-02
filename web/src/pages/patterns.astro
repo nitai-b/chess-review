@@ -1,10 +1,14 @@
 ---
 import '../styles/patterns.css';
 import Base from '../layouts/Base.astro';
+import Switch from '../components/Switch.astro';
 ---
 <Base title="Your habits" current="habits">
   <main>
-    <h1>Your habits</h1>
+    <div class="page-head">
+      <h1>Your habits</h1>
+      <Switch group="Habits" current="/patterns/" />
+    </div>
     <p id="error" class="error" role="alert"></p>
 
     <p id="empty" class="panel none muted" hidden>No games match. <button id="reset" class="link">Show all games</button></p>

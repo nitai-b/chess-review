@@ -3,11 +3,6 @@
 #report.loading { opacity: 0.5; }
 h2 + .panel, h2 + p + .panel { margin-top: 0.625rem; }
 
-#totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1rem 1.5rem; margin: 0; }
-#totals dt { color: var(--muted); font-size: 0.875rem; }
-#totals dd { margin: 0; }
-#totals strong { display: block; font-size: 1.75rem; font-weight: 800; line-height: 1.2; }
-
 #coverage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 0.75rem 1rem; }
 #coverage > div { flex: 1 1 18rem; }
 

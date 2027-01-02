@@ -1,0 +1,54 @@
+---
+import '../styles/progress.css';
+import Base from '../layouts/Base.astro';
+import Switch from '../components/Switch.astro';
+---
+<Base title="Your progress" current="habits">
+  <main>
+    <div class="page-head">
+      <h1>Your progress</h1>
+      <Switch group="Habits" current="/progress/" />
+    </div>
+    <p id="error" class="error" role="alert"></p>
+    <p id="empty" class="panel pad muted" hidden>Your progress shows up here after your first chess.com games.</p>
+
+    <div id="progress" hidden>
+      <div class="coach">
+        <img src="/knight.svg" alt="" />
+        <div class="bubble" id="summary"></div>
+      </div>
+
+      <form id="filters">
+        <select name="months" aria-label="Period">
+          <option value="12">Last year</option><option value="5">Last 6 months</option><option value="">All time</option>
+        </select>
+        <select name="time" aria-label="Time control"></select>
+      </form>
+      <p id="none" class="panel pad muted" hidden>You played no games like this in this period.</p>
+
+      <div id="figures">
+        <dl id="totals"></dl>
+        <figure id="rating" class="panel pad">
+          <figcaption><h2>Rating</h2><p class="muted">After every rated game. Higher is better.</p></figcaption>
+        </figure>
+        <div class="pair">
+          <figure id="accuracy" class="panel pad">
+            <figcaption><h2>Accuracy</h2><p class="muted">Average for the month. Higher is better.</p></figcaption>
+          </figure>
+          <figure id="blunders" class="panel pad">
+            <figcaption><h2>Blunders per game</h2><p class="muted">Average for the month. Lower is better.</p></figcaption>
+          </figure>
+        </div>
+        <p id="few" class="muted" hidden>Pale bars are months with fewer than 5 reviewed games, so they say less.</p>
+        <section>
+          <h2>Month by month</h2>
+          <div class="panel" id="months"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</Base>
+
+<script>
+  import '../scripts/progress';
+</script>

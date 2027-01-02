@@ -9,6 +9,7 @@ subscription and no account to make.
 - **Game review**: accuracy, brilliant moves to blunders, the better move and why.
 - **Practice your own mistakes**: puzzles made from your games, which come back until you know them.
 - **Habits**: where you lose points, by part of the game, time left, opening and piece.
+- **Progress**: your rating, accuracy and blunders, month by month.
 - **Play Stockfish** at six levels, with a warning before you blunder.
 - **Learn chess notation** at your own pace, with no clock.
 - **AI chess coach** (optional): ask Claude or ChatGPT about a game, on your own plan.
@@ -103,6 +104,9 @@ running and use `make dev`.
 
 - **Habits** adds up your games: which openings score worst, and how often you slip by part of
   the game, time left, position and piece. Openings use every game; the rest needs reviews.
+- **Progress**, next to Habits, shows your rating after every game, and your accuracy and blunders by
+  month. It only says you are getting better or worse when your last games (up to 50) differ from as many
+  before them by more than chance would explain.
 - **Practice** turns your own mistakes into positions to solve. Any move that keeps your winning
   chances counts, not just the engine's. Missed positions return after 10 minutes, solved ones
   after 1, 3, 7, 21 and then 60 days.

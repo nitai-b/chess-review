@@ -50,6 +50,12 @@ export interface Report {
   causes: { key: string; count: number }[]; worst: Moment[];
 }
 
+/** One game on the Progress page. Accuracy and blunders need a review. */
+export interface Played {
+  id: number; endTime: number; timeClass: string; rated: boolean; rating: number; opponent: string;
+  points: number; accuracy: number | null; blunders: number;
+}
+
 /** What the background reviews are up to, or '' when there is nothing to say. */
 export function autoStatus({ auto, engineError }: State): string {
   if (engineError || !auto.left) return '';

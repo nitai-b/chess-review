@@ -1,0 +1,45 @@
+#progress, #figures { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+#progress { margin-top: 1.125rem; }
+#filters { display: flex; flex-wrap: wrap; gap: 0.625rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+figure { margin: 0; min-width: 0; }
+figcaption p { font-size: 0.875rem; }
+#few { margin-top: -0.625rem; font-size: 0.875rem; }
+
+.plot { position: relative; margin-top: 0.75rem; }
+.plot svg { display: block; width: 100%; border-radius: 6px; touch-action: pan-y; }
+.plot text { fill: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+.plot .value { fill: var(--ink); font-size: 0.9375rem; font-weight: 800; }
+.plot .grid { stroke: var(--line); stroke-width: 1; }
+.plot .cross { stroke: var(--muted); stroke-width: 1; }
+.plot .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.plot .column { fill: var(--accent); }
+.plot .column.few { fill: color-mix(in srgb, var(--accent) 45%, var(--panel)); }
+.plot .column.on { fill: var(--accent-edge); }
+.read {
+  position: absolute; top: 0; width: max-content; max-width: 100%; padding: 0.375rem 0.625rem; border-radius: 10px;
+  background: var(--ink); color: var(--page); font-size: 0.875rem; line-height: 1.35; pointer-events: none;
+}
+.read strong { display: block; font-size: 1rem; }
+
+#months { margin-top: 0.625rem; padding: 0.25rem 0; }
+#months table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+#months th, #months td { padding: 0.5rem 0.25rem; text-align: right; font-weight: 500; }
+#months th:first-child { padding-left: 1.25rem; text-align: left; white-space: nowrap; }
+#months td:last-child, #months th:last-child { padding-right: 1.25rem; }
+#months thead th { color: var(--muted); font-size: 0.8125rem; }
+#months tbody tr { border-top: 1px solid var(--line); }
+
+@media (max-width: 46rem) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  #months table { font-size: 0.875rem; }
+  #months thead th { font-size: 0.75rem; }
+  #months th, #months td { padding-inline: 0.125rem; }
+  #months th:first-child { padding-left: 0.875rem; }
+  #months td:last-child, #months th:last-child { padding-right: 0.875rem; }
+}
+/* No room for every column on the smallest phones. */
+@media (max-width: 22rem) {
+  #months :is(th, td):nth-child(3) { display: none; }
+}
